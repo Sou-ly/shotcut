@@ -40,6 +40,8 @@ Generated animation goes cheapest first, like a studio pipeline: **shot list →
 | `generate_shot` | Video from the keyframes and reference; `draft` (about ¼ cost) or `final`; each run is a take | the expensive one |
 | `choose_take` | Pick which take shows | free |
 
+The **storyboard strip** above the timeline (shown while there are shots) has one card per shot: thumbnail, title, duration, status (planned, keyframed, drafted, final), a REF badge for a reference video, and dots for takes (click to switch). Hovering a card offers Keyframe · Draft · Final, which run the same tools as "You", spend approval included. **Click a card, then ⌘K** to edit just that shot ("moodier keyframe", "make it 5 s"); other shots are out of scope.
+
 The storyboard is saved in `<project>/.oneshot/storyboard.json`. Each shot's clip carries an `oneshot:shot` property, so it is found again after undo or reload, and the timeline layout of a storyboard change is one undo step. Storyboard data itself (prompts, takes) is not on the undo stack. Code: `src/oneshot/storyboard/`.
 
 ## Spend approval
@@ -79,6 +81,7 @@ agent/
   claudecoderunner    dev only: runs the developer's Claude Code as the agent
 storyboard/
   storyboard          shots, .oneshot/storyboard.json, the Storyboard track, the six storyboard tools
+  storyboarddock      the strip of shot cards above the timeline. UI: qml/views/oneshot/storyboard.qml
 ui/
   theme               the mockup's colours and fonts as one palette for the whole app
   topbar              logo, project, Ask/Review/Oneshot, 5-hour usage meter, Export
@@ -133,7 +136,7 @@ Shotcut builds on Windows with MSYS2 (see upstream's `CMakePresets.json`, preset
 | `ONESHOT_TOKEN` | Skip sign-in, e.g. `dev:me:studio` against the local server. |
 | `ONESHOT_AUTORUN` | Send this prompt once at startup. With `ONESHOT_TOKEN` it gives scripted end-to-end runs; the log shows `[agent]` and `[activity]` lines. |
 | `ONESHOT_SNAPSHOT` | Save the window as a PNG after `ONESHOT_SNAPSHOT_DELAY` ms (default 9000), plus `<name>-inline.png` when the ⌘K box is open. For checking the UI without screen-recording permission. |
-| `ONESHOT_INLINE_AUTORUN` | Run one ⌘K edit after `ONESHOT_INLINE_DELAY` ms (default 9000), on the clip in `ONESHOT_INLINE_SELECT=track:clip`. |
+| `ONESHOT_INLINE_AUTORUN` | Run one ⌘K edit after `ONESHOT_INLINE_DELAY` ms (default 9000), on the clip in `ONESHOT_INLINE_SELECT=track:clip` or the shot in `ONESHOT_INLINE_SELECT=shot:s2`. |
 
 The log is `~/Library/Application Support/Meltytech/Shotcut/shotcut-log.txt` (or stdout).
 

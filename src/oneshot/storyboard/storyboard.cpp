@@ -279,6 +279,7 @@ void Storyboard::layout(const QString &why)
 {
     auto *model = MAIN.timelineDock()->model();
     auto *stack = MAIN.undoStack();
+    m_layingOut = true;
     stack->beginMacro(tr("Storyboard: %1").arg(why));
     const int track = namedVideoTrack(QString::fromLatin1(kTrackName));
     if (track >= 0) {
@@ -303,6 +304,7 @@ void Storyboard::layout(const QString &why)
     }
     stack->endMacro();
     refreshTimelineView();
+    m_layingOut = false;
 }
 
 // ------------------------------------------------------------------ tools

@@ -104,13 +104,14 @@ void applyWorkspace(QMainWindow *window, QDockWidget *agent)
 {
     auto *media = window->findChild<QDockWidget *>("OneshotMediaDock");
     auto *timeline = window->findChild<QDockWidget *>("TimelineDock");
+    auto *storyboard = window->findChild<QDockWidget *>("OneshotStoryboardDock");
 
     for (auto *bar : window->findChildren<QToolBar *>(Qt::FindDirectChildrenOnly))
         bar->setVisible(bar->objectName() == QLatin1String("OneshotTopBarToolBar"));
     topBarToolBar(window)->show();
 
     for (auto *dock : window->findChildren<QDockWidget *>()) {
-        if (dock != media && dock != timeline && dock != agent && dock->parentWidget() == window)
+        if (dock != media && dock != timeline && dock != agent && dock != storyboard && dock->parentWidget() == window)
             dock->hide();
     }
 
@@ -151,6 +152,17 @@ void applyWorkspace(QMainWindow *window, QDockWidget *agent)
                     debounce->start();
             });
         }
+    }
+    // The storyboard strip sits right above the timeline, only while there are shots.
+    if (storyboard && timeline) {
+        storyboard->setFloating(false);
+        window->addDockWidget(Qt::BottomDockWidgetArea, storyboard);
+        window->splitDockWidget(storyboard, timeline, Qt::Vertical);
+        if (!storyboard->titleBarWidget())
+            storyboard->setTitleBarWidget(noTitle(storyboard));
+        storyboard->setFeatures(QDockWidget::NoDockWidgetFeatures);
+        storyboard->setVisible(storyboard->property("hasShots").toBool());
+        window->resizeDocks({storyboard}, {128}, Qt::Vertical);
     }
     if (agent)
         agent->raise();

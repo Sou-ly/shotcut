@@ -23,6 +23,7 @@
 #include "oneshot/agent/agentdock.h"
 #include "oneshot/gateway/toolgateway.h"
 #include "oneshot/storyboard/storyboard.h"
+#include "oneshot/storyboard/storyboarddock.h"
 #include "oneshot/tools/timelinetools.h"
 #include "oneshot/ui/inlineedit.h"
 #include "oneshot/ui/mediadock.h"
@@ -108,6 +109,15 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     LOG_INFO() << "Oneshot installed:" << gateway.definitions(true).size() << "tools";
     auto *dock = new AgentDock(window);
     dock->setMinimumWidth(320);
+    auto *storyboardDock = new StoryboardDock(window);
+    window->addDockWidget(Qt::BottomDockWidgetArea, storyboardDock);
+    storyboardDock->hide();
+    QObject::connect(storyboardDock, &StoryboardDock::hasShotsChanged, storyboardDock, [window, storyboardDock](bool has) {
+        storyboardDock->setProperty("hasShots", has);
+        storyboardDock->setVisible(has);
+        if (has)
+            window->resizeDocks({storyboardDock}, {128}, Qt::Vertical);
+    });
     auto *media = new MediaDock(window);
     media->setMinimumWidth(240);
     window->addDockWidget(Qt::LeftDockWidgetArea, media);
@@ -124,7 +134,17 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
         QPoint anchor = QCursor::pos();
         if (timelineDock && !timelineDock->rect().contains(timelineDock->mapFromGlobal(anchor)))
             anchor = timelineDock->mapToGlobal(QPoint(timelineDock->width() / 2, 0));
-        inlineEdit->open(selectionScope(), anchor);
+        // A selected storyboard shot is the ⌘K target; otherwise the timeline selection.
+        Scope scope;
+        const QString shotId = Storyboard::instance().selectedShot();
+        const Shot *shot = shotId.isEmpty() ? nullptr : Storyboard::instance().shot(shotId);
+        if (shot) {
+            scope.shot = shot->id;
+            scope.label = QObject::tr("Shot %1 · %2").arg(shot->id.mid(1), shot->title);
+        } else {
+            scope = selectionScope();
+        }
+        inlineEdit->open(scope, anchor);
     });
     window->addAction(inlineAction);
     // ONESHOT_INLINE_AUTORUN="prompt" (+ ONESHOT_INLINE_SELECT="track:clip"): select a clip and
@@ -134,7 +154,9 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
         QTimer::singleShot(qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") > 0 ? qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") : 9000,
                            window, [inlineAction, inlineEdit, inlineAutorun]() {
                                const QStringList sel = qEnvironmentVariable("ONESHOT_INLINE_SELECT").split(':');
-                               if (sel.size() == 2)
+                               if (sel.size() == 2 && sel[0] == QLatin1String("shot"))
+                                   Storyboard::instance().selectShot(sel[1]);
+                               else if (sel.size() == 2)
                                    selectClip(sel[0].toInt(), sel[1].toInt());
                                inlineAction->trigger();
                                inlineEdit->submit(inlineAutorun);

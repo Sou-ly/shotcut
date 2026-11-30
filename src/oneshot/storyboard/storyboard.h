@@ -64,6 +64,7 @@ public:
     QList<Shot> shots();
     const Shot *shot(const QString &id);
     QString selectedShot() const { return m_selected; }
+    bool isLayingOut() const { return m_layingOut; }
     void selectShot(const QString &id);
     // A compact summary for the agent's context ("storyboard": [...]); empty without shots.
     QJsonArray summary();
@@ -90,6 +91,7 @@ private:
     QList<Shot> m_shots;
     QString m_loadedFrom;
     QString m_selected;
+    bool m_layingOut = false;
 };
 
 } // namespace Oneshot
