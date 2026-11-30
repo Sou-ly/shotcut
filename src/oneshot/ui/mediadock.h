@@ -64,6 +64,7 @@ private:
     void refresh();
     QVariantMap item(const QString &path, const QString &note, bool ai);
     double durationOf(const QString &path);
+    QString thumbnailFor(const QString &path);
 
     QQuickWidget *m_qview;
     QTimer *m_debounce;

@@ -19,6 +19,7 @@
 
 #include "Logger.h"
 #include "mcp/mcpserver.h"
+#include "settings.h"
 #include "oneshot/agent/agentdock.h"
 #include "oneshot/gateway/toolgateway.h"
 #include "oneshot/tools/timelinetools.h"
@@ -27,6 +28,8 @@
 #include "oneshot/ui/workspace.h"
 
 #include <QAction>
+#include <QApplication>
+#include <QSettings>
 #include <QMainWindow>
 #include <QMenu>
 #include <QTimer>
@@ -35,6 +38,13 @@ namespace Oneshot {
 
 QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
 {
+    // Shotcut's "check for a new version" prompt is not ours to show.
+    qApp->setProperty("noupgrade", true);
+    // Compact tracks by default, once; the user's own resizing is kept after that.
+    if (!QSettings().value("oneshot/compactTracks").toBool()) {
+        Settings.setTimelineTrackHeight(30);
+        QSettings().setValue("oneshot/compactTracks", true);
+    }
     auto &gateway = ToolGateway::instance();
     registerTimelineTools(gateway);
     AgentDock::registerAgentTools();

@@ -583,7 +583,7 @@ Rectangle {
 
                     ScrollView {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(Math.max(input.implicitHeight, 64), 220)
+                        Layout.preferredHeight: Math.min(Math.max(input.implicitHeight, 40), 220)
                         ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
                         contentWidth: availableWidth
 

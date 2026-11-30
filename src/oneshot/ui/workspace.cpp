@@ -17,6 +17,9 @@
 
 #include "workspace.h"
 
+#include "docks/timelinedock.h"
+#include "models/multitrackmodel.h"
+#include "oneshot/gateway/activitybus.h"
 #include "oneshot/ui/theme.h"
 #include "oneshot/ui/topbar.h"
 
@@ -25,6 +28,7 @@
 
 #include <QDockWidget>
 #include <QMainWindow>
+#include <QTimer>
 #include <QToolBar>
 
 namespace Oneshot {
@@ -77,6 +81,23 @@ void styleTimeline(QDockWidget *timeline)
     view->rootObject()->setProperty("shotcutBlue", QColor("#2c4566"));
 }
 
+// The timeline takes only the height its tracks need, and zooms so the clips fill its width.
+void fitTimeline(QMainWindow *window, QDockWidget *timeline)
+{
+    auto *view = timeline->findChild<QQuickWidget *>();
+    auto *model = qobject_cast<TimelineDock *>(timeline) ? static_cast<TimelineDock *>(timeline)->model() : nullptr;
+    if (!view || !view->rootObject() || !model)
+        return;
+    QMetaObject::invokeMethod(timeline, "zoomToFit");
+    const int tracks = qMax(1, int(model->trackList().size()));
+    const int trackHeight = qMax(30, view->rootObject()->property("shortestTrackHeight").toInt());
+    int toolbar = 0;
+    for (auto *bar : timeline->findChildren<QToolBar *>())
+        toolbar = qMax(toolbar, bar->sizeHint().height());
+    const int wanted = toolbar + 34 /* ruler */ + tracks * trackHeight + 16;
+    window->resizeDocks({timeline}, {qBound(150, wanted, window->height() * 45 / 100)}, Qt::Vertical);
+}
+
 } // namespace
 
 void applyWorkspace(QMainWindow *window, QDockWidget *agent)
@@ -115,9 +136,22 @@ void applyWorkspace(QMainWindow *window, QDockWidget *agent)
         p.dock->show();
     }
     if (media && agent)
-        window->resizeDocks({media, agent}, {270, 390}, Qt::Horizontal);
-    if (timeline)
-        window->resizeDocks({timeline}, {qMax(240, window->height() / 3)}, Qt::Vertical);
+        window->resizeDocks({media, agent}, {240, 390}, Qt::Horizontal);
+    if (timeline) {
+        fitTimeline(window, timeline);
+        // Refit after edits (debounced), so new tracks and clips stay in view.
+        if (!timeline->property("oneshotFit").toBool()) {
+            timeline->setProperty("oneshotFit", true);
+            auto *debounce = new QTimer(timeline);
+            debounce->setSingleShot(true);
+            debounce->setInterval(200);
+            QObject::connect(debounce, &QTimer::timeout, timeline, [window, timeline]() { fitTimeline(window, timeline); });
+            QObject::connect(&ActivityBus::instance(), &ActivityBus::posted, debounce, [debounce](const ActivityEvent &e) {
+                if (e.phase == ActivityEvent::Applied)
+                    debounce->start();
+            });
+        }
+    }
     if (agent)
         agent->raise();
     styleTimeline(timeline);

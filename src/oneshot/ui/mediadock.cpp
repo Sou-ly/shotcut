@@ -28,7 +28,10 @@
 #include "oneshot/ui/theme.h"
 #include "qmltypes/qmlutilities.h"
 
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDesktopServices>
+#include <QImage>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -152,6 +155,33 @@ double MediaDock::durationOf(const QString &path)
     return seconds;
 }
 
+// A small frame from each file, cached on disk (QML loads it like any image).
+QString MediaDock::thumbnailFor(const QString &path)
+{
+    const QString kind = kindOf(path);
+    if (kind == QLatin1String("audio"))
+        return QString();
+    const QFileInfo fi(path);
+    const QByteArray key = QCryptographicHash::hash((path + fi.lastModified().toString(Qt::ISODate)).toUtf8(),
+                                                    QCryptographicHash::Sha1).toHex();
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/oneshot-thumbs";
+    const QString out = dir + "/" + QString::fromLatin1(key) + ".png";
+    if (!QFileInfo::exists(out)) {
+        QDir().mkpath(dir);
+        QImage image;
+        if (kind == QLatin1String("image")) {
+            image = QImage(path).scaled(160, 90, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+        } else {
+            Mlt::Producer p(MLT.profile(), path.toUtf8().constData());
+            if (p.is_valid())
+                image = MLT.image(p, qMin(p.get_length() - 1, int(MLT.profile().fps())), 160, 90);
+        }
+        if (image.isNull() || !image.save(out))
+            return QString();
+    }
+    return QUrl::fromLocalFile(out).toString();
+}
+
 QVariantMap MediaDock::item(const QString &path, const QString &note, bool ai)
 {
     const QString kind = kindOf(path);
@@ -165,6 +195,7 @@ QVariantMap MediaDock::item(const QString &path, const QString &note, bool ai)
                        {"kind", kind},
                        {"detail", detail},
                        {"seconds", seconds},
+                       {"thumb", thumbnailFor(path)},
                        {"ai", ai}};
 }
 

@@ -196,16 +196,28 @@ Rectangle {
                     spacing: 10
 
                     Rectangle {
-                        Layout.preferredWidth: 52
-                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: 56
+                        Layout.preferredHeight: 32
                         radius: 4
+                        clip: true
                         gradient: Gradient {
                             orientation: Gradient.Horizontal
                             GradientStop { position: 0; color: root.swatch(row.modelData.kind)[0] }
                             GradientStop { position: 1; color: root.swatch(row.modelData.kind)[1] }
                         }
 
+                        Image {
+                            id: thumb
+
+                            anchors.fill: parent
+                            source: row.modelData.thumb || ''
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            visible: status === Image.Ready
+                        }
+
                         Text {
+                            visible: !thumb.visible
                             anchors.centerIn: parent
                             text: row.modelData.kind === 'audio' ? '♪' : row.modelData.kind === 'image' ? '▣' : row.pending ? '…' : '▶'
                             color: Qt.rgba(1, 1, 1, 0.55)
