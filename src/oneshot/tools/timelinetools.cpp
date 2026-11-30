@@ -17,6 +17,8 @@
 
 #include "timelinetools.h"
 
+#include "Logger.h"
+
 #include "commands/timelinecommands.h"
 #include "docks/timelinedock.h"
 #include "mainwindow.h"
@@ -24,6 +26,7 @@
 #include "models/markersmodel.h"
 #include "models/multitrackmodel.h"
 #include "oneshot/gateway/toolgateway.h"
+#include "settings.h"
 #include "player.h"
 
 #include <QFileInfo>
@@ -280,6 +283,7 @@ void registerTimelineTools(ToolGateway &gateway)
         schema({{"path", str("Absolute path of the media file.")},
                 {"track", integer("Track index. Omit to use the first track of the right kind.")},
                 {"at_seconds", num("Timeline position. Omit to append.")},
+                {"duration_seconds", num("How long it stays on the timeline (stills: any length; video: up to its length). Optional.")},
                 {"mode", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"overwrite", "insert"}}}}},
                {"path"}),
         true,
@@ -290,6 +294,24 @@ void registerTimelineTools(ToolGateway &gateway)
             Mlt::Producer producer(MLT.profile(), path.toUtf8().constData());
             if (!producer.is_valid())
                 return err(QStringLiteral("Shotcut can't open %1.").arg(path));
+            // Stills are endless in MLT; give them Shotcut's default duration (as its own open
+            // path does), or the one asked for. Detect them by length too: depending on the
+            // MLT build an image may open through avformat, which setImageDurationFromDefault
+            // doesn't recognise.
+            MLT.setImageDurationFromDefault(&producer);
+            const QString suffix = QFileInfo(path).suffix().toLower();
+            const bool still = producer.get_length() >= INT_MAX / 2
+                               || QStringList{"png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"}.contains(suffix);
+            if (still && producer.get_length() >= INT_MAX / 2) {
+                producer.set("length", qRound(fps() * Mlt::kMaxImageDurationSecs));
+                producer.set_in_and_out(0, qRound(fps() * Settings.imageDuration()) - 1);
+            }
+            if (a.contains("duration_seconds")) {
+                const int frames = qMax(1, toFrames(a.value("duration_seconds").toDouble()));
+                if (frames > producer.get_length())
+                    return err(QStringLiteral("That file is only %1 s long.").arg(toSeconds(producer.get_length())));
+                producer.set_in_and_out(0, frames - 1);
+            }
             // Same test Shotcut uses: avformat sets video_index to -1 for audio-only files.
             const bool audioOnly = producer.get("video_index") && producer.get_int("video_index") == -1;
             const int track = ensureTrack(a.contains("track") ? a.value("track").toInt() : -1, audioOnly);
