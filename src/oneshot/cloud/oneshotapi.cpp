@@ -21,7 +21,9 @@
 
 #include <QDesktopServices>
 #include <QDir>
+#include <QCryptographicHash>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QNetworkReply>
@@ -177,6 +179,71 @@ void OneshotApi::pollSignIn()
         }
         QSettings().setValue(kTokenKey, session.value("token").toString());
         emit signedIn(o.value("user").toObject());
+    });
+}
+
+// ------------------------------------------------------------------ quotes and uploads
+
+void OneshotApi::estimate(const QJsonArray &requests,
+                          std::function<void(const QJsonObject &, const QString &)> done)
+{
+    auto *reply = send("POST", "/generations/estimate", QJsonObject{{"requests", requests}});
+    connect(reply, &QNetworkReply::finished, this, [reply, done]() {
+        reply->deleteLater();
+        const QByteArray body = reply->readAll();
+        if (reply->error() != QNetworkReply::NoError)
+            done({}, errorMessage(reply, body));
+        else
+            done(QJsonDocument::fromJson(body).object(), QString());
+    });
+}
+
+void OneshotApi::upload(const QString &path, std::function<void(const QString &, const QString &)> done)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) {
+        done({}, tr("Can't read %1").arg(path));
+        return;
+    }
+    const QByteArray data = file.readAll();
+    const QString suffix = QFileInfo(path).suffix().toLower();
+    const QString type = suffix == "png"                     ? "image/png"
+                         : (suffix == "jpg" || suffix == "jpeg") ? "image/jpeg"
+                         : suffix == "webp"                  ? "image/webp"
+                         : suffix == "wav"                   ? "audio/wav"
+                         : suffix == "mp3"                   ? "audio/mpeg"
+                         : suffix == "mp4"                   ? "video/mp4"
+                                                             : QString();
+    if (type.isEmpty()) {
+        done({}, tr("%1 files can't be used as references (use png, jpg, webp, wav, mp3 or mp4).").arg(suffix));
+        return;
+    }
+    const QJsonObject meta{{"contentType", type},
+                           {"bytes", qint64(data.size())},
+                           {"sha256", QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())},
+                           {"filename", QFileInfo(path).fileName().left(200)}};
+    auto *reply = send("POST", "/uploads", meta, QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8());
+    connect(reply, &QNetworkReply::finished, this, [this, reply, data, done]() {
+        reply->deleteLater();
+        const QByteArray body = reply->readAll();
+        if (reply->error() != QNetworkReply::NoError) {
+            done({}, errorMessage(reply, body));
+            return;
+        }
+        const QJsonObject up = QJsonDocument::fromJson(body).object();
+        QNetworkRequest put{QUrl(up.value("putUrl").toString())};
+        const QJsonObject headers = up.value("putHeaders").toObject();
+        for (auto it = headers.begin(); it != headers.end(); ++it)
+            put.setRawHeader(it.key().toUtf8(), it.value().toString().toUtf8());
+        auto *putReply = m_network.put(put, data);
+        const QString id = up.value("id").toString();
+        connect(putReply, &QNetworkReply::finished, this, [putReply, id, done]() {
+            putReply->deleteLater();
+            if (putReply->error() != QNetworkReply::NoError)
+                done({}, putReply->errorString());
+            else
+                done(id, QString());
+        });
     });
 }
 

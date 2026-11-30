@@ -23,6 +23,8 @@
 #include <QObject>
 #include <QString>
 
+#include <functional>
+
 class QNetworkReply;
 class QTimer;
 
@@ -59,6 +61,14 @@ public:
     // `request` is a GenerationRequest; `saveDir` is where the result file goes.
     // Returns a local job key that later signals refer to.
     QString submitGeneration(const QJsonObject &request, const QString &saveDir);
+
+    // POST /v1/generations/estimate: a quote for `requests` (nothing runs). Calls `done` with
+    // the quote, or with an error message.
+    void estimate(const QJsonArray &requests, std::function<void(const QJsonObject &quote, const QString &error)> done);
+
+    // Uploads a local file as a reference (POST /v1/uploads, then PUT to the signed URL).
+    // Calls `done` with the upload id, or with an error message.
+    void upload(const QString &path, std::function<void(const QString &uploadId, const QString &error)> done);
 
     // GET /v1/me/usage → usageUpdated(fraction of the 5-hour agent window used, 0..1).
     void fetchUsage();
