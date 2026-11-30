@@ -24,6 +24,7 @@
 #include "oneshot/tools/timelinetools.h"
 
 #include <QMainWindow>
+#include <QTimer>
 
 namespace Oneshot {
 
@@ -46,7 +47,15 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
         }
     }
     LOG_INFO() << "Oneshot installed:" << gateway.definitions(true).size() << "tools";
-    return new AgentDock(window);
+    auto *dock = new AgentDock(window);
+    dock->setMinimumWidth(320);
+    // MainWindow restores the saved layout after construction, which leaves a dock it
+    // doesn't know hidden. Bring the agent panel up once the window is on screen.
+    QTimer::singleShot(0, dock, [dock]() {
+        dock->show();
+        dock->raise();
+    });
+    return dock;
 }
 
 } // namespace Oneshot
