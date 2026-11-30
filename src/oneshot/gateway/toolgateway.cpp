@@ -20,6 +20,7 @@
 #include "Logger.h"
 #include "mainwindow.h"
 
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSettings>
@@ -57,7 +58,7 @@ QString describe(const QString &tool, const QJsonObject &a)
 {
     const QString clip = QStringLiteral("clip %1").arg(a.value("clip").toInt());
     if (tool == QLatin1String("add_clip"))
-        return QStringLiteral("add %1").arg(a.value("path").toString().section('/', -1))
+        return QStringLiteral("add %1").arg(QFileInfo(a.value("path").toString()).fileName())
                + (a.contains("at_seconds") ? QStringLiteral(" at ") + secs(a.value("at_seconds")) : QString());
     if (tool == QLatin1String("split_clip"))
         return QStringLiteral("split %1 at %2").arg(clip, secs(a.value("at_seconds")));
@@ -83,7 +84,7 @@ QString describe(const QString &tool, const QJsonObject &a)
     if (tool == QLatin1String("generate_keyframe"))
         return QStringLiteral("%1 keyframe for %2").arg(a.value("which").toString("start"), shot);
     if (tool == QLatin1String("set_reference"))
-        return QStringLiteral("reference for %1 · %2").arg(shot, a.value("path").toString().section('/', -1));
+        return QStringLiteral("reference for %1 · %2").arg(shot, QFileInfo(a.value("path").toString()).fileName());
     if (tool == QLatin1String("generate_shot"))
         return QStringLiteral("%1 %2").arg(a.value("quality").toString("draft"), shot);
     if (tool == QLatin1String("choose_take"))
@@ -102,7 +103,7 @@ QString describe(const QString &tool, const QJsonObject &a)
         if (it.key() == "path" || it.key() == "prompt") {
             QString s = it.value().toString();
             if (it.key() == "path")
-                s = s.section('/', -1);
+                s = QFileInfo(s).fileName();
             parts << QStringLiteral("%1 \"%2\"").arg(it.key(), s.left(40));
         } else if (it.value().isDouble() || it.value().isBool() || it.value().isString()) {
             parts << QStringLiteral("%1=%2").arg(it.key(), it.value().toVariant().toString());
