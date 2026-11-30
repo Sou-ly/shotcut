@@ -105,7 +105,7 @@ Rectangle {
                 width: Math.min(msg.width * 0.88 - 24, implicitWidth)
                 text: msg.modelData.text
                 textFormat: Text.RichText
-                wrapMode: Text.Wrap
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 color: root.t.text
                 font.family: root.t.font
                 font.pixelSize: 13
@@ -120,7 +120,7 @@ Rectangle {
             width: msg.width
             text: msg.modelData.text
             textFormat: msg.modelData.kind === 'assistant' ? Text.MarkdownText : Text.PlainText
-            wrapMode: Text.Wrap
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             lineHeight: 1.35
             color: msg.modelData.kind === 'error' ? root.t.bad : msg.modelData.kind === 'info' ? root.t.muted : root.t.text
             font.family: root.t.font
@@ -184,8 +184,18 @@ Rectangle {
 
                     text: '⋯'
                     font.pixelSize: 16
-                    palette.buttonText: root.t.muted
                     onClicked: menu.open()
+                    background: Rectangle {
+                        radius: 6
+                        color: menuButton.hovered ? root.t.raised : 'transparent'
+                    }
+                    contentItem: Text {
+                        text: menuButton.text
+                        font: menuButton.font
+                        color: root.t.muted
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
+                    }
 
                     Menu {
                         id: menu
@@ -247,7 +257,7 @@ Rectangle {
                 color: agent.signInCode ? root.t.accentText : root.t.muted
                 font.family: root.t.font
                 font.pixelSize: 13
-                wrapMode: Text.Wrap
+                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 horizontalAlignment: Text.AlignHCenter
                 Layout.fillWidth: true
             }
@@ -280,6 +290,7 @@ Rectangle {
             Layout.fillHeight: true
             clip: true
             contentWidth: width
+            flickableDirection: Flickable.VerticalFlick
             contentHeight: convo.implicitHeight + 28
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
@@ -301,7 +312,7 @@ Rectangle {
                     color: root.t.muted
                     font.family: root.t.font
                     font.pixelSize: 13
-                    wrapMode: Text.Wrap
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                 }
 
                 Repeater {
@@ -348,7 +359,7 @@ Rectangle {
                             Text {
                                 Layout.fillWidth: true
                                 text: modelData.text
-                                wrapMode: Text.Wrap
+                                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                                 color: st === 'active' ? root.t.accentText : st === 'done' ? root.t.text : root.t.muted
                                 font.family: root.t.font
                                 font.pixelSize: 13
@@ -451,7 +462,7 @@ Rectangle {
                     Layout.fillWidth: true
                     text: agent.streaming
                     textFormat: Text.MarkdownText
-                    wrapMode: Text.Wrap
+                    wrapMode: Text.WrapAtWordBoundaryOrAnywhere
                     color: root.t.text
                     font.family: root.t.font
                     font.pixelSize: 13
@@ -463,8 +474,8 @@ Rectangle {
         Rectangle {
             visible: agent.pending && agent.signedIn
             Layout.fillWidth: true
-            Layout.preferredHeight: 44
-            color: Qt.rgba(root.t.accent.r, root.t.accent.g, root.t.accent.b, 0.10)
+            Layout.preferredHeight: 34
+            color: Qt.rgba(root.t.accent.r, root.t.accent.g, root.t.accent.b, 0.07)
             border.color: Qt.rgba(root.t.accent.r, root.t.accent.g, root.t.accent.b, 0.35)
 
             RowLayout {
@@ -475,7 +486,7 @@ Rectangle {
 
                 Text {
                     Layout.fillWidth: true
-                    text: qsTr('Review · changes from the last turn are live')
+                    text: qsTr('Changes are live · review them')
                     color: root.t.accentText
                     font.family: root.t.font
                     font.pixelSize: 12
@@ -485,25 +496,34 @@ Rectangle {
                 Pill {
                     text: qsTr('Reject')
                     fill: 'transparent'
-                    edge: root.t.line2
+                    ink: root.t.muted
+                    font.pixelSize: 11
+                    padding: 3
+                    leftPadding: 8
+                    rightPadding: 8
                     onClicked: agent.reject()
                 }
 
                 Pill {
                     text: qsTr('Accept')
-                    fill: root.t.accent
-                    ink: root.t.accentInk
+                    fill: root.t.raised
+                    ink: root.t.accentText
+                    font.pixelSize: 11
+                    padding: 3
+                    leftPadding: 8
+                    rightPadding: 8
                     onClicked: agent.accept()
                 }
             }
         }
 
         // ------------------------------------------------------------------ composer
-        Rectangle {
+        // Cursor-style: one big prompt box; a quiet row inside it with context chips,
+        // status and a small round send button.
+        Item {
             visible: agent.signedIn
             Layout.fillWidth: true
-            Layout.preferredHeight: composer.implicitHeight + 24
-            color: root.t.panel
+            Layout.preferredHeight: box.height + 20
 
             Rectangle {
                 width: parent.width
@@ -511,64 +531,76 @@ Rectangle {
                 color: root.t.line
             }
 
-            ColumnLayout {
-                id: composer
+            Rectangle {
+                id: box
 
-                anchors.fill: parent
-                anchors.margins: 12
-                spacing: 8
+                x: 10
+                y: 10
+                width: parent.width - 20
+                height: boxColumn.implicitHeight + 16
+                radius: 10
+                color: root.t.bg
+                border.color: input.activeFocus ? root.t.line2 : root.t.line
 
-                Flow {
-                    visible: agent.mentions.length > 0
-                    Layout.fillWidth: true
-                    spacing: 6
+                ColumnLayout {
+                    id: boxColumn
 
-                    Repeater {
-                        model: agent.mentions
-                        delegate: Rectangle {
-                            required property string modelData
+                    x: 8
+                    y: 8
+                    width: box.width - 16
+                    spacing: 4
 
-                            implicitWidth: chip.implicitWidth + 12
-                            implicitHeight: chip.implicitHeight + 6
-                            radius: 4
-                            color: root.t.chipBg
+                    Flow {
+                        visible: agent.mentions.length > 0
+                        Layout.fillWidth: true
+                        Layout.leftMargin: 4
+                        spacing: 4
 
-                            Text {
-                                id: chip
+                        Repeater {
+                            model: agent.mentions
+                            delegate: Rectangle {
+                                required property string modelData
 
-                                anchors.centerIn: parent
-                                text: parent.modelData
-                                color: root.t.chipText
-                                font.family: root.t.font
-                                font.pixelSize: 11
+                                implicitWidth: Math.min(chip.implicitWidth + 10, box.width - 24)
+                                implicitHeight: chip.implicitHeight + 4
+                                radius: 4
+                                color: root.t.chipBg
+
+                                Text {
+                                    id: chip
+
+                                    anchors.centerIn: parent
+                                    width: Math.min(implicitWidth, box.width - 34)
+                                    text: parent.modelData
+                                    elide: Text.ElideMiddle
+                                    color: root.t.chipText
+                                    font.family: root.t.font
+                                    font.pixelSize: 11
+                                }
                             }
                         }
                     }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
 
                     ScrollView {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: Math.min(Math.max(input.implicitHeight, 44), 140)
+                        Layout.preferredHeight: Math.min(Math.max(input.implicitHeight, 64), 220)
+                        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                        contentWidth: availableWidth
 
                         TextArea {
                             id: input
 
-                            placeholderText: qsTr('Ask, plan, or describe an edit. Shift+Enter for a new line')
-                            placeholderTextColor: root.t.muted
+                            placeholderText: qsTr('Plan, edit, or generate anything. @ to mention clips')
+                            placeholderTextColor: root.t.faint
                             color: root.t.text
                             font.family: root.t.font
                             font.pixelSize: 13
-                            wrapMode: TextEdit.Wrap
-                            padding: 10
-                            background: Rectangle {
-                                radius: 8
-                                color: root.t.bg
-                                border.color: input.activeFocus ? root.t.accent : root.t.line2
-                            }
+                            wrapMode: TextEdit.WrapAtWordBoundaryOrAnywhere
+                            leftPadding: 4
+                            rightPadding: 4
+                            topPadding: 4
+                            bottomPadding: 4
+                            background: null
                             Keys.onReturnPressed: event => {
                                 if (event.modifiers & Qt.ShiftModifier) {
                                     event.accepted = false;
@@ -587,29 +619,49 @@ Rectangle {
                         }
                     }
 
-                    Pill {
-                        Layout.alignment: Qt.AlignBottom
-                        text: agent.busy ? qsTr('■ Stop') : qsTr('Send')
-                        fill: agent.busy ? '#2a1d0c' : root.t.accent
-                        ink: agent.busy ? root.t.accentText : root.t.accentInk
-                        edge: agent.busy ? '#5b3d12' : 'transparent'
-                        onClicked: agent.busy ? agent.stop() : input.send()
-                    }
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-
-                    Mono {
-                        text: agent.changes > 0 ? qsTr('%1 changes · 1 undo step').arg(agent.changes) : (agent.busy ? qsTr('working…') : qsTr('Ctrl+Z undoes a whole turn'))
-                    }
-
-                    Item {
+                    RowLayout {
                         Layout.fillWidth: true
-                    }
+                        Layout.leftMargin: 4
+                        spacing: 6
 
-                    Mono {
-                        text: agent.account
+                        Mono {
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                            color: root.t.faint
+                            text: agent.busy ? qsTr('working…') : agent.changes > 0 ? qsTr('%1 changes · 1 undo step').arg(agent.changes) : qsTr('↵ send · ⇧↵ new line')
+                        }
+
+                        // Send / stop: small and quiet, like Cursor's.
+                        Rectangle {
+                            id: sendButton
+
+                            readonly property bool ready: agent.busy || input.text.trim() !== ''
+
+                            Layout.preferredWidth: 26
+                            Layout.preferredHeight: 26
+                            radius: 13
+                            color: !ready ? root.t.raised : sendMouse.containsMouse ? '#ffffff' : root.t.text
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: agent.busy ? '■' : '↑'
+                                color: sendButton.ready ? root.t.bg : root.t.faint
+                                font.pixelSize: agent.busy ? 10 : 14
+                                font.weight: Font.Bold
+                            }
+
+                            MouseArea {
+                                id: sendMouse
+
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: sendButton.ready ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                onClicked: agent.busy ? agent.stop() : input.send()
+                            }
+
+                            ToolTip.visible: sendMouse.containsMouse
+                            ToolTip.text: agent.busy ? qsTr('Stop') : qsTr('Send (↵)')
+                        }
                     }
                 }
             }

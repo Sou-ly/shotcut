@@ -119,6 +119,8 @@ Rectangle {
             clip: true
             spacing: 6
             model: root.rows
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
 
             Text {
