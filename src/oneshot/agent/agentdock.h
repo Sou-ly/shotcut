@@ -52,6 +52,16 @@ class AgentDock : public QDockWidget
     Q_PROPERTY(bool pending READ pending NOTIFY changed)
     Q_PROPERTY(int changes READ changes NOTIFY changed)
     Q_PROPERTY(int mode READ mode NOTIFY changed)
+    // Who drives the editor: "cloud" (Oneshot API), "local" (an OpenAI-compatible server the
+    // user runs) or "external" (an agent like Claude Code over MCP). With local and external,
+    // the user's Oneshot plan is only used for media generation.
+    Q_PROPERTY(QString backend READ backend NOTIFY changed)
+    Q_PROPERTY(bool canChat READ canChat NOTIFY changed)
+    Q_PROPERTY(QString localUrl READ localUrl NOTIFY changed)
+    Q_PROPERTY(QString localModel READ localModel NOTIFY changed)
+    Q_PROPERTY(QString mcpEndpoint READ mcpEndpoint NOTIFY changed)
+    Q_PROPERTY(QString claudeCommand READ claudeCommand NOTIFY changed)
+    Q_PROPERTY(QString mcpJson READ mcpJson NOTIFY changed)
 
 public:
     explicit AgentDock(QWidget *parent = nullptr);
@@ -66,7 +76,7 @@ public:
     QVariantList mentions() const;
     QString title() const { return m_title; }
     int turn() const { return m_turns; }
-    QString model() const { return m_model; }
+    QString model() const;
     bool busy() const { return m_busy; }
     bool signedIn() const;
     QString account() const;
@@ -75,6 +85,13 @@ public:
     bool pending() const;
     int changes() const { return m_changes; }
     int mode() const;
+    QString backend() const;
+    bool canChat() const;
+    QString localUrl() const;
+    QString localModel() const;
+    QString mcpEndpoint() const;
+    QString claudeCommand() const;
+    QString mcpJson() const;
 
     Q_INVOKABLE void send(const QString &text);
     Q_INVOKABLE void stop();
@@ -85,6 +102,9 @@ public:
     Q_INVOKABLE void accept();
     Q_INVOKABLE void reject();
     Q_INVOKABLE void setMode(int mode);
+    Q_INVOKABLE void setBackend(const QString &backend);
+    Q_INVOKABLE void setLocal(const QString &url, const QString &model, const QString &apiKey);
+    Q_INVOKABLE void copyText(const QString &text);
 
 signals:
     void changed();
@@ -105,7 +125,7 @@ private:
 
     QQuickWidget *m_qview;
     Coproducer::ChatProvider *m_provider = nullptr;
-    QString m_providerToken;
+    QString m_providerKey; // backend + url + model + token the provider was built for
     QList<Coproducer::ChatMessage> m_history; // without the system prompt
     QVariantList m_messages; // {kind: user|assistant|error|info, text}
     QVariantList m_plan;     // {text, status: done|active|todo}

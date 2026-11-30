@@ -40,6 +40,10 @@ public:
     quint16 boundPort() const;
 
     const ToolRegistry &registry() const;
+    // Bearer token required on every request when set (Oneshot sets one, because the MCP
+    // tools can edit the project). Process-wide, so the in-app McpClient sends it too.
+    static void setAuthToken(const QByteArray &token);
+    static QByteArray authToken();
     // Adds a tool after construction (Oneshot registers its gateway tools here).
     void registerTool(const ToolDefinition &tool) { m_registry.registerTool(tool); }
 

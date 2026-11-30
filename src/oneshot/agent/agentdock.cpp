@@ -24,11 +24,14 @@
 #include "models/multitrackmodel.h"
 #include "oneshot/cloud/oneshotapi.h"
 #include "oneshot/gateway/toolgateway.h"
+#include "oneshot/oneshot.h"
 #include "oneshot/tools/timelinetools.h"
 #include "oneshot/ui/theme.h"
 #include "qmltypes/qmlutilities.h"
 
+#include <QClipboard>
 #include <QFileInfo>
+#include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QQmlContext>
@@ -284,6 +287,80 @@ QString AgentDock::account() const
     return plan.isEmpty() ? user : QStringLiteral("%1 · %2").arg(user, plan);
 }
 
+QString AgentDock::model() const
+{
+    const QString b = backend();
+    if (b == QLatin1String("local"))
+        return QStringLiteral("local · ") + localModel();
+    if (b == QLatin1String("external"))
+        return tr("external agent");
+    return m_model;
+}
+
+QString AgentDock::backend() const
+{
+    const QString b = QSettings().value("oneshot/agentBackend", "cloud").toString();
+    return b == QLatin1String("local") || b == QLatin1String("external") ? b : QStringLiteral("cloud");
+}
+
+bool AgentDock::canChat() const
+{
+    const QString b = backend();
+    return b == QLatin1String("local") || (b == QLatin1String("cloud") && signedIn());
+}
+
+QString AgentDock::localUrl() const
+{
+    return QSettings().value("oneshot/localUrl", "http://localhost:11434/v1").toString();
+}
+
+QString AgentDock::localModel() const
+{
+    return QSettings().value("oneshot/localModel", "qwen3:8b").toString();
+}
+
+QString AgentDock::mcpEndpoint() const
+{
+    return Oneshot::mcpEndpoint();
+}
+
+QString AgentDock::claudeCommand() const
+{
+    return QStringLiteral("claude mcp add --transport http oneshot %1 --header \"Authorization: Bearer %2\"")
+        .arg(mcpEndpoint(), Oneshot::mcpToken());
+}
+
+QString AgentDock::mcpJson() const
+{
+    // The mcpServers shape Cursor, Claude Desktop and most MCP clients read.
+    return QStringLiteral("{\n  \"mcpServers\": {\n    \"oneshot\": {\n      \"url\": \"%1\",\n"
+                          "      \"headers\": { \"Authorization\": \"Bearer %2\" }\n    }\n  }\n}")
+        .arg(mcpEndpoint(), Oneshot::mcpToken());
+}
+
+void AgentDock::setBackend(const QString &backend)
+{
+    if (m_busy)
+        return;
+    QSettings().setValue("oneshot/agentBackend", backend);
+    emit changed();
+}
+
+void AgentDock::setLocal(const QString &url, const QString &model, const QString &apiKey)
+{
+    QSettings s;
+    s.setValue("oneshot/localUrl", url.trimmed());
+    s.setValue("oneshot/localModel", model.trimmed());
+    s.setValue("oneshot/localKey", apiKey.trimmed());
+    s.setValue("oneshot/agentBackend", "local");
+    emit changed();
+}
+
+void AgentDock::copyText(const QString &text)
+{
+    QGuiApplication::clipboard()->setText(text);
+}
+
 QString AgentDock::server() const
 {
     return OneshotApi::instance().baseUrl();
@@ -477,15 +554,20 @@ QString AgentDock::systemPrompt() const
 
 void AgentDock::ensureProvider()
 {
-    const QString token = OneshotApi::instance().token();
-    if (m_provider && m_providerToken == token)
+    // Cloud: the Oneshot API's OpenAI-compatible endpoint, model "oneshot/agent" (a role; the
+    // server picks the model). Local: the user's own OpenAI-compatible server, called directly.
+    const bool local = backend() == QLatin1String("local");
+    const QString url = local ? localUrl() : OneshotApi::instance().baseUrl();
+    const QString model = local ? localModel() : QStringLiteral("oneshot/agent");
+    QString key = local ? QSettings().value("oneshot/localKey").toString() : OneshotApi::instance().token();
+    if (key.isEmpty())
+        key = QStringLiteral("local"); // local servers ignore it; the provider requires one
+    const QString id = url + '|' + model + '|' + key;
+    if (m_provider && m_providerKey == id)
         return;
     delete m_provider;
-    m_providerToken = token;
-    // The Oneshot API's chat endpoint is OpenAI-compatible; "oneshot/agent" is a role, and
-    // the server picks the model and vendor.
-    m_provider = new Coproducer::OpenAiCompatibleProvider(token, QStringLiteral("oneshot/agent"),
-                                                          OneshotApi::instance().baseUrl(), this);
+    m_providerKey = id;
+    m_provider = new Coproducer::OpenAiCompatibleProvider(key, model, url, this);
     connect(m_provider, &Coproducer::ChatProvider::tokenReceived, this, &AgentDock::onTokenReceived);
     connect(m_provider, &Coproducer::ChatProvider::responseReceived, this, &AgentDock::onResponseReceived);
     connect(m_provider, &Coproducer::ChatProvider::toolCallsRequested, this, &AgentDock::onToolCallsRequested);
@@ -497,8 +579,9 @@ void AgentDock::send(const QString &input)
     const QString text = input.trimmed();
     if (text.isEmpty() || m_busy)
         return;
-    if (!signedIn()) {
-        addMessage("error", tr("Sign in first."));
+    if (!canChat()) {
+        addMessage("error", backend() == QLatin1String("external") ? tr("An external agent drives the editor. Switch the agent to Oneshot Cloud or a local model to chat here.")
+                                                                  : tr("Sign in first."));
         return;
     }
     if (m_title.isEmpty())

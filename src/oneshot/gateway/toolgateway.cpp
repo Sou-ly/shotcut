@@ -23,6 +23,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QSettings>
+#include <QTimer>
 #include <QUndoStack>
 
 namespace Oneshot {
@@ -99,7 +100,27 @@ ToolGateway &ToolGateway::instance()
 
 ToolGateway::ToolGateway(QObject *parent)
     : QObject(parent)
-{}
+    , m_externalIdle(new QTimer(this))
+{
+    m_externalIdle->setSingleShot(true);
+    m_externalIdle->setInterval(4000);
+    connect(m_externalIdle, &QTimer::timeout, this, [this]() {
+        if (m_externalTurn) {
+            m_externalTurn = false;
+            endTurn();
+        }
+    });
+}
+
+void ToolGateway::touchExternalTurn(const QString &actor)
+{
+    if (!inTurn()) {
+        beginTurn(QStringLiteral("x_%1").arg(++m_externalTurns), actor, mode(), tr("%1 edits").arg(actor));
+        m_externalTurn = true;
+    }
+    if (m_externalTurn)
+        m_externalIdle->start();
+}
 
 Policy ToolGateway::mode() const
 {
@@ -217,6 +238,7 @@ void ToolGateway::beginTurn(const QString &turnId, const QString &actor, Policy 
 {
     if (inTurn())
         endTurn();
+    m_externalTurn = false;
     // Starting a new turn settles whatever was still pending.
     if (!m_pendingTurn.isEmpty())
         acceptPending();

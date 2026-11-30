@@ -16,6 +16,7 @@
  */
 
 #include "mcp/mcpclient.h"
+#include "mcp/mcpserver.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -185,6 +186,8 @@ void McpClient::post(const QJsonObject &message,
     const QUrl url(QStringLiteral("http://127.0.0.1:%1/mcp").arg(m_serverPort));
     QNetworkRequest request(url);
     request.setRawHeader("Accept", "application/json, text/event-stream");
+    if (!McpServer::authToken().isEmpty())
+        request.setRawHeader("Authorization", "Bearer " + McpServer::authToken());
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
     if (!protocolVersion.isEmpty())
         request.setRawHeader("MCP-Protocol-Version", protocolVersion.toUtf8());

@@ -26,6 +26,8 @@
 #include <QMap>
 #include <QObject>
 
+class QTimer;
+
 namespace Oneshot {
 
 // Ask: read tools only. Review: writes apply live but stay pending until accepted or
@@ -71,6 +73,10 @@ public:
     bool inTurn() const { return !m_turnId.isEmpty(); }
     Policy policy() const { return m_policy; }
 
+    // External agents (over MCP) get turns too: the first write opens one and it closes
+    // after a few seconds without further writes.
+    void touchExternalTurn(const QString &actor);
+
     // The mode the user picked (top bar and agent panel share it). Saved in settings.
     Policy mode() const;
     void setMode(Policy mode);
@@ -101,6 +107,9 @@ private:
     Policy m_policy = Policy::Oneshot;
     bool m_macroOpen = false;
     int m_turnWrites = 0;
+    QTimer *m_externalIdle = nullptr;
+    bool m_externalTurn = false;
+    int m_externalTurns = 0;
     QString m_pendingTurn;
     QString m_pendingActor;
     int m_pendingUndoIndex = -1;

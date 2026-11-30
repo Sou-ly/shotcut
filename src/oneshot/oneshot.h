@@ -18,6 +18,8 @@
 #ifndef ONESHOT_ONESHOT_H
 #define ONESHOT_ONESHOT_H
 
+#include <QString>
+
 class QDockWidget;
 class QMainWindow;
 
@@ -28,6 +30,13 @@ class McpServer;
 } // namespace Shotcut
 
 namespace Oneshot {
+
+// Starts the MCP server on a fixed port (setting oneshot/mcpPort, default 47680; any free
+// port if taken) with a bearer token (oneshot/mcpToken, made once), so external agents
+// such as Claude Code can be configured once and keep working. Called by MainWindow.
+bool startMcp(Shotcut::Mcp::McpServer *mcp);
+QString mcpEndpoint();
+QString mcpToken();
 
 // The one hook from Shotcut into Oneshot (called from MainWindow's constructor).
 // Registers the gateway tools, exposes them to MCP clients through the gateway, and

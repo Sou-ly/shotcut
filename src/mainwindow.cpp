@@ -204,7 +204,7 @@ MainWindow::MainWindow()
     // Create the UI.
     ui->setupUi(this);
     m_mcpServer = new Shotcut::Mcp::McpServer(this);
-    if (m_mcpServer->listen()) {
+    if (Oneshot::startMcp(m_mcpServer)) {
         LOG_INFO() << "MCP endpoint listening at http://127.0.0.1:" << m_mcpServer->boundPort()
                    << "/mcp";
     } else {

@@ -29,12 +29,44 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QRandomGenerator>
 #include <QSettings>
 #include <QMainWindow>
 #include <QMenu>
 #include <QTimer>
 
 namespace Oneshot {
+
+namespace {
+Shotcut::Mcp::McpServer *s_mcp = nullptr;
+}
+
+bool startMcp(Shotcut::Mcp::McpServer *mcp)
+{
+    s_mcp = mcp;
+    QSettings settings;
+    QByteArray token = settings.value("oneshot/mcpToken").toString().toLatin1();
+    if (token.isEmpty()) {
+        QByteArray random(24, 0);
+        for (auto &b : random)
+            b = char(QRandomGenerator::system()->bounded(256));
+        token = random.toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals);
+        settings.setValue("oneshot/mcpToken", QString::fromLatin1(token));
+    }
+    Shotcut::Mcp::McpServer::setAuthToken(token);
+    const int port = settings.value("oneshot/mcpPort", 47680).toInt();
+    return mcp->listen(quint16(port)) || mcp->listen(0);
+}
+
+QString mcpEndpoint()
+{
+    return QStringLiteral("http://127.0.0.1:%1/mcp").arg(s_mcp ? s_mcp->boundPort() : 0);
+}
+
+QString mcpToken()
+{
+    return QString::fromLatin1(Shotcut::Mcp::McpServer::authToken());
+}
 
 QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
 {
@@ -57,7 +89,13 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
             const QString name = def.name;
             def.name = QStringLiteral("oneshot_") + name;
             def.handler = [name](const QJsonObject &arguments) {
-                return ToolGateway::instance().call(QStringLiteral("MCP client"), name, arguments);
+                auto &g = ToolGateway::instance();
+                const QString actor = QObject::tr("External agent");
+                // A burst of edits from an external agent is one turn: one undo step,
+                // reviewable like the built-in agent's, and refused in Ask mode.
+                if (g.isWriteTool(name))
+                    g.touchExternalTurn(actor);
+                return g.call(actor, name, arguments);
             };
             mcp->registerTool(def);
         }

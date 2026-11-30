@@ -19,6 +19,18 @@ The design docs, research, decisions, API spec and handoff notes live in the ser
 
 The Oneshot window follows the mockup (`docs/design/mockups/main.html` in oneshot-cloud): a top bar (project, Ask/Review/Oneshot, 5-hour usage, Export), Media on the left (Media / References / Generated), the player in the centre, the agent on the right (conversation, Plan, Activity, review bar, composer with selection chips), and the timeline across the bottom. Shotcut's other panels and its toolbar are hidden but still in the View menu; **View → Oneshot Layout** (Ctrl+Alt+0) puts the layout back. Colours and fonts come from one place, `src/oneshot/ui/theme.h`.
 
+## Who drives the editor
+
+The ⋯ menu in the agent panel picks the agent. Whatever drives, every edit goes through the Tool Gateway, so it is undoable, follows Ask/Review/Oneshot, and shows live in the panel.
+
+| Agent | Who thinks | What uses the user's Oneshot plan |
+|---|---|---|
+| Oneshot Cloud (default) | The model the Oneshot API picks for `oneshot/agent` | Agent requests and media generation |
+| Local model | Any OpenAI-compatible server the user runs (Ollama, LM Studio, llama.cpp), called directly | Media generation only |
+| Claude Code or another MCP agent | The external agent, through the `oneshot_*` MCP tools | Media generation only |
+
+External agents connect to `http://127.0.0.1:47680/mcp` (fixed port, setting `oneshot/mcpPort`) with a bearer token made once per install (`oneshot/mcpToken`). The panel shows the ready-made `claude mcp add …` command and an `mcpServers` JSON for Cursor and others. Every MCP request needs the token, including Shotcut's own Coproducer client, which sends it automatically. A burst of edits from an external agent becomes one turn after 4 seconds of quiet: one undo step, and reviewable in Review mode. Ask mode refuses its writes.
+
 ## Code layout (`src/oneshot/`)
 
 ```
@@ -45,7 +57,8 @@ ui/
 Changes outside `src/oneshot/` (keep this list short so upstream merges stay easy):
 - `src/CMakeLists.txt`: the source files above.
 - `src/mainwindow.cpp`: one `Oneshot::install()` call and the dock placement.
-- `src/mcp/mcpserver.h`: `registerTool()`, so the gateway tools are offered over MCP.
+- `src/mcp/mcpserver.h/.cpp`, `mcpclient.cpp`: `registerTool()`, and the bearer token check (the client sends it).
+- `src/mainwindow.cpp`: also `Oneshot::startMcp()` instead of a random-port `listen()`.
 - `src/docks/timelinedock.cpp`: the `oneshotPresence` QML context property.
 - `src/qml/views/timeline/Clip.qml`, `Track.qml`: the `agentState` outline.
 

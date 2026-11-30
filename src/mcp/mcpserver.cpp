@@ -132,6 +132,24 @@ McpServer::~McpServer()
     close();
 }
 
+namespace {
+QByteArray &authTokenStorage()
+{
+    static QByteArray token;
+    return token;
+}
+} // namespace
+
+void McpServer::setAuthToken(const QByteArray &token)
+{
+    authTokenStorage() = token;
+}
+
+QByteArray McpServer::authToken()
+{
+    return authTokenStorage();
+}
+
 bool McpServer::listen(quint16 port)
 {
     if (m_server->isListening())
@@ -190,6 +208,16 @@ void McpServer::handleHttpRequest(const HttpServer::Request &request,
             responder.write(response);
             return;
         }
+    }
+
+    if (!authToken().isEmpty() && request.header("authorization") != "Bearer " + authToken()) {
+        HttpServer::Response response;
+        response.statusCode = 401;
+        response.contentType = QByteArrayLiteral("text/plain; charset=utf-8");
+        response.headers.insert("WWW-Authenticate", QByteArrayLiteral("Bearer"));
+        response.body = QByteArrayLiteral("Missing or wrong bearer token.");
+        responder.write(response);
+        return;
     }
 
     if (request.method == "GET") {
