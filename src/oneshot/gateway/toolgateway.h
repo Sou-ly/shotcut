@@ -26,6 +26,8 @@
 #include <QMap>
 #include <QObject>
 
+#include <functional>
+
 class QTimer;
 
 namespace Oneshot {
@@ -33,6 +35,21 @@ namespace Oneshot {
 // Ask: read tools only. Review: writes apply live but stay pending until accepted or
 // rejected. Oneshot: writes apply and commit straight away (YOLO); undo still works.
 enum class Policy { Ask, Review, Oneshot };
+
+// What a turn may change (⌘K): tracks plus a timeline range in seconds, or one storyboard
+// shot. Reading is never limited. Empty = the whole project.
+struct Scope
+{
+    QList<int> tracks;
+    double start = -1;  // seconds; -1 = no limit
+    double end = -1;
+    QString shot;        // storyboard shot id, when the selection is a shot
+    QString label;       // "V1 · take_3.mp4 · 0:12–0:19", for messages and the UI
+    bool isEmpty() const { return tracks.isEmpty() && start < 0 && shot.isEmpty(); }
+};
+
+// Says whether a tool call stays inside a scope; tools that know the timeline provide it.
+using ScopeChecker = std::function<bool(const QString &tool, const QJsonObject &arguments, const Scope &scope, QString *why)>;
 
 // A tool the gateway can run. `writes` marks tools that change the project.
 struct GatewayTool
@@ -67,8 +84,11 @@ public:
                      const QJsonObject &arguments,
                      QString *error = nullptr);
 
-    // Turns. Calls made between beginTurn() and endTurn() share one undo step.
-    void beginTurn(const QString &turnId, const QString &actor, Policy policy, const QString &title);
+    // Turns. Calls made between beginTurn() and endTurn() share one undo step. A scope limits
+    // what the turn's writes may touch (⌘K).
+    void beginTurn(const QString &turnId, const QString &actor, Policy policy, const QString &title, const Scope &scope = {});
+    Scope scope() const { return m_scope; }
+    void setScopeChecker(ScopeChecker checker) { m_scopeChecker = std::move(checker); }
     void endTurn();
     bool inTurn() const { return !m_turnId.isEmpty(); }
     QString turnActor() const { return m_turnActor; }
@@ -105,6 +125,8 @@ private:
     QString m_turnId;
     QString m_turnActor;
     QString m_turnTitle;
+    Scope m_scope;
+    ScopeChecker m_scopeChecker;
     Policy m_policy = Policy::Oneshot;
     bool m_macroOpen = false;
     int m_turnWrites = 0;

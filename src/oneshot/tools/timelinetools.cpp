@@ -237,8 +237,63 @@ QJsonObject projectMap()
     return map;
 }
 
+// ⌘K: does a call stay inside the selected tracks and range? Clip positions are read live,
+// so splits and trims inside the selection keep working.
+bool withinScope(const QString &tool, const QJsonObject &a, const Scope &s, QString *why)
+{
+    auto fail = [why](const QString &m) {
+        if (why)
+            *why = m;
+        return false;
+    };
+    if (!s.shot.isEmpty()) {
+        if (a.value("shot").toString() == s.shot)
+            return true;
+        return fail(QStringLiteral("only shot %1 is selected.").arg(s.shot));
+    }
+    if (tool.endsWith(QLatin1String("_shot")) || tool == QLatin1String("generate_keyframe") || tool == QLatin1String("create_storyboard"))
+        return fail(QStringLiteral("storyboard changes need a shot selected, not timeline clips."));
+    constexpr double eps = 0.02;
+    const bool ranged = s.start >= 0;
+    auto timeOk = [&](double t) { return !ranged || (t >= s.start - eps && t <= s.end + eps); };
+    auto trackOk = [&](int t) { return s.tracks.isEmpty() || s.tracks.contains(t); };
+    auto trackName = [](int t) { return t >= 0 && t < trackCount() ? model()->getTrackName(t) : QString::number(t); };
+
+    if (a.contains("track")) {
+        const int t = a.value("track").toInt();
+        if (!trackOk(t))
+            return fail(QStringLiteral("track %1 isn't selected.").arg(trackName(t)));
+        if (a.contains("clip")) {
+            auto pl = playlist(t);
+            const int c = a.value("clip").toInt();
+            if (pl && c >= 0 && c < pl->count()) {
+                std::unique_ptr<Mlt::ClipInfo> info(pl->clip_info(c));
+                const double start = toSeconds(info->start), end = toSeconds(info->start + info->frame_count);
+                if (ranged && (start < s.start - eps || end > s.end + eps))
+                    return fail(QStringLiteral("clip %1 on %2 (%3–%4 s) isn't in the selected range.").arg(c).arg(trackName(t)).arg(start).arg(end));
+            }
+            // A ripple would move clips after the selection.
+            const bool ripple = a.value("ripple").toBool(tool == QLatin1String("remove_clip"));
+            if (ripple && ranged && pl && toSeconds(pl->get_playtime()) > s.end + eps)
+                return fail(QStringLiteral("a ripple edit would move the clips after the selection. Ask whether to ripple or leave a gap."));
+        }
+    } else if (tool == QLatin1String("add_clip") || tool == QLatin1String("add_title") || tool == QLatin1String("generate_media")) {
+        if (!s.tracks.isEmpty())
+            return fail(QStringLiteral("give a 'track' that is selected (%1).").arg(trackName(s.tracks.first())));
+    }
+    if (a.contains("to_track") && !trackOk(a.value("to_track").toInt()))
+        return fail(QStringLiteral("track %1 isn't selected.").arg(trackName(a.value("to_track").toInt())));
+    for (const char *key : {"at_seconds", "to_seconds", "end_seconds"}) {
+        if (a.contains(key) && !timeOk(a.value(key).toDouble()))
+            return fail(QStringLiteral("%1 s is outside the selected range (%2–%3 s).").arg(a.value(key).toDouble()).arg(s.start).arg(s.end));
+    }
+    return true;
+}
+
 void registerTimelineTools(ToolGateway &gateway)
 {
+    gateway.setScopeChecker(withinScope);
+
     auto add = [&gateway](const QString &name,
                           const QString &description,
                           const QJsonObject &parameters,

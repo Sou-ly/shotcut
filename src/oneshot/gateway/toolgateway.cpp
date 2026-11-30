@@ -197,6 +197,14 @@ QJsonObject ToolGateway::call(const QString &actor,
     if (tool.writes && policy == Policy::Ask)
         return fail(tr("Ask mode is read-only. Switch to Review or Oneshot to edit."));
 
+    // ⌘K: writes must stay inside the selection. Reads are never limited.
+    if (tool.writes && inTurn() && !m_scope.isEmpty() && m_scopeChecker) {
+        QString why;
+        if (!m_scopeChecker(name, arguments, m_scope, &why))
+            return fail(tr("Outside the selection (%1): %2 Tell the user what else would need to change instead of doing it.")
+                            .arg(m_scope.label, why));
+    }
+
     const QString summary = describe(name, arguments);
     const QString turn = inTurn() ? m_turnId : QString();
     if (tool.writes)
@@ -234,7 +242,7 @@ QJsonObject ToolGateway::call(const QString &actor,
     return result;
 }
 
-void ToolGateway::beginTurn(const QString &turnId, const QString &actor, Policy policy, const QString &title)
+void ToolGateway::beginTurn(const QString &turnId, const QString &actor, Policy policy, const QString &title, const Scope &scope)
 {
     if (inTurn())
         endTurn();
@@ -246,6 +254,7 @@ void ToolGateway::beginTurn(const QString &turnId, const QString &actor, Policy 
     m_turnActor = actor;
     m_policy = policy;
     m_turnTitle = title.isEmpty() ? tr("Oneshot agent turn") : title;
+    m_scope = scope;
     m_macroOpen = false;
     m_turnWrites = 0;
 }
@@ -260,6 +269,7 @@ void ToolGateway::endTurn()
     }
     const QString turn = m_turnId;
     m_turnId.clear();
+    m_scope = Scope();
     if (m_turnWrites == 0)
         return;
     if (m_policy == Policy::Review) {
