@@ -23,6 +23,7 @@
 #include "mainwindow.h"
 #include "models/multitrackmodel.h"
 #include "oneshot/cloud/oneshotapi.h"
+#include "oneshot/gateway/spendgate.h"
 #include "oneshot/gateway/toolgateway.h"
 #include "oneshot/agent/claudecoderunner.h"
 #include "oneshot/oneshot.h"
@@ -155,6 +156,13 @@ void AgentDock::registerAgentTools()
                                   {"prompt", a.value("prompt").toString()},
                                   {"params", params},
                                   {"client", QJsonObject{{"surface", "agent"}}}};
+        // Nothing paid runs without fitting the auto-approve threshold or the user's OK.
+        auto &gw = ToolGateway::instance();
+        QString why;
+        if (!SpendGate::instance().approve(gw.inTurn() ? gw.turnActor() : QObject::tr("External agent"),
+                                           QObject::tr("Generate %1 · “%2”").arg(kind, a.value("prompt").toString().left(60)),
+                                           QJsonArray{request}, &why))
+            return QJsonObject{{"error", why}};
         const QString key = api.submitGeneration(request, generatedDir());
         // When the file arrives, place it through the gateway like any other edit.
         QJsonObject place;
@@ -221,6 +229,7 @@ AgentDock::AgentDock(QWidget *parent)
 
     connect(&ActivityBus::instance(), &ActivityBus::posted, this, &AgentDock::onActivity);
     connect(&ToolGateway::instance(), &ToolGateway::pendingChanged, this, &AgentDock::changed);
+    connect(&SpendGate::instance(), &SpendGate::pendingChanged, this, &AgentDock::changed);
     connect(&ToolGateway::instance(), &ToolGateway::modeChanged, this, &AgentDock::changed);
 
     auto &api = OneshotApi::instance();
@@ -461,6 +470,16 @@ void AgentDock::newChat()
     m_turns = 0;
     m_claudeSession.clear();
     emit changed();
+}
+
+QVariantMap AgentDock::spendCard() const
+{
+    return SpendGate::instance().pending();
+}
+
+void AgentDock::answerSpend(int id, bool approved)
+{
+    SpendGate::instance().respond(id, approved);
 }
 
 void AgentDock::accept()

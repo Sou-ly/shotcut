@@ -61,6 +61,8 @@ class AgentDock : public QDockWidget
     Q_PROPERTY(QString backend READ backend NOTIFY changed)
     Q_PROPERTY(bool canChat READ canChat NOTIFY changed)
     Q_PROPERTY(bool claudeCodeAvailable READ claudeCodeAvailable CONSTANT)
+    // A generation waiting for the user's OK (SpendGate): {id, actor, summary, detail, overage}.
+    Q_PROPERTY(QVariantMap spendCard READ spendCard NOTIFY changed)
 
 public:
     explicit AgentDock(QWidget *parent = nullptr);
@@ -87,6 +89,7 @@ public:
     QString backend() const;
     bool canChat() const;
     bool claudeCodeAvailable() const;
+    QVariantMap spendCard() const;
 
     Q_INVOKABLE void send(const QString &text);
     Q_INVOKABLE void stop();
@@ -98,6 +101,7 @@ public:
     Q_INVOKABLE void reject();
     Q_INVOKABLE void setMode(int mode);
     Q_INVOKABLE void setBackend(const QString &backend);
+    Q_INVOKABLE void answerSpend(int id, bool approved);
 
 signals:
     void changed();

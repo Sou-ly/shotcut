@@ -19,6 +19,16 @@ The design docs, research, decisions, API spec and handoff notes live in the ser
 
 The Oneshot window follows the mockup (`docs/design/mockups/main.html` in oneshot-cloud): a top bar (project, Ask/Review/Oneshot, 5-hour usage, Export), Media on the left (Media / References / Generated), the player in the centre, the agent on the right (conversation, Plan, Activity, review bar, composer with selection chips), and the timeline across the bottom. Shotcut's other panels and its toolbar are hidden but still in the View menu; **View → Oneshot Layout** (Ctrl+Alt+0) puts the layout back. Colours and fonts come from one place, `src/oneshot/ui/theme.h`.
 
+## Spend approval
+
+Every tool that generates media asks the spend gate (`src/oneshot/gateway/spendgate`) first, whoever is driving: the agent panel, ⌘K, Claude Code or an MCP client. The gate gets a quote from `POST /v1/generations/estimate` and then:
+
+- refuses when the plan can't cover it (the agent gets the reason and can suggest a cheaper way);
+- goes ahead on its own when the request uses no more than `oneshot/spendAutoApprove` of the monthly media pool (default 2%), or `oneshot/spendOneshotBudget` in Oneshot mode (default 10%);
+- otherwise shows a card in the agent panel ("Generate video · 10 seconds · 2.4% of your monthly media", Decline / Generate) and waits. Pay-as-you-go is never auto-approved.
+
+The storyboard process itself is suggested, not enforced; this card is the one hard rule.
+
 ## Testing with your own Claude subscription (development only)
 
 In a debug build (or with `ONESHOT_DEV_CLAUDE_CODE=1`), if Claude Code is installed and signed in, the ⋯ menu has **Agent: Claude Code · your subscription (dev)**. The app then runs `claude -p` itself for each turn, with only this app's MCP tools attached (no files, no shell) and the conversation continued across turns. Nothing to install or configure. Edits arrive through the gateway like the built-in agent's: one undo step per turn, Ask/Review/Oneshot apply.

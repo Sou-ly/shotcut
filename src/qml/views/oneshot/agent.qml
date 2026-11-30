@@ -493,6 +493,69 @@ Rectangle {
             }
         }
 
+        // ------------------------------------------------------------------ spend approval
+        // The hard rule: paid generation over the user's threshold waits for this.
+        Rectangle {
+            visible: agent.spendCard.id !== undefined
+            Layout.fillWidth: true
+            Layout.preferredHeight: spendColumn.implicitHeight + 20
+            color: Qt.rgba(root.t.accent.r, root.t.accent.g, root.t.accent.b, 0.07)
+            border.color: Qt.rgba(root.t.accent.r, root.t.accent.g, root.t.accent.b, 0.35)
+
+            ColumnLayout {
+                id: spendColumn
+
+                x: 14
+                y: 10
+                width: parent.width - 24
+                spacing: 4
+
+                Text {
+                    Layout.fillWidth: true
+                    text: (agent.spendCard.actor || '') + ' · ' + (agent.spendCard.summary || '')
+                    color: root.t.text
+                    font.family: root.t.font
+                    font.pixelSize: 12
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Mono {
+                        Layout.fillWidth: true
+                        text: agent.spendCard.detail || ''
+                        color: agent.spendCard.overage ? root.t.accentText : root.t.muted
+                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+                    }
+
+                    Pill {
+                        text: qsTr('Decline')
+                        fill: 'transparent'
+                        ink: root.t.muted
+                        font.pixelSize: 11
+                        padding: 3
+                        leftPadding: 8
+                        rightPadding: 8
+                        onClicked: agent.answerSpend(agent.spendCard.id, false)
+                    }
+
+                    Pill {
+                        text: qsTr('Generate')
+                        fill: root.t.raised
+                        ink: root.t.accentText
+                        font.pixelSize: 11
+                        padding: 3
+                        leftPadding: 8
+                        rightPadding: 8
+                        onClicked: agent.answerSpend(agent.spendCard.id, true)
+                    }
+                }
+            }
+        }
+
         // ------------------------------------------------------------------ review bar
         Rectangle {
             visible: agent.pending
