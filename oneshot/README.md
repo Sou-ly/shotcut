@@ -104,6 +104,10 @@ The local server's fake model can script exact tool calls, so you can try every 
 
 For a real model locally, start the server with `LOCAL_LLM_URL=http://localhost:11434/v1` (Ollama) or `OPENROUTER_API_KEY`.
 
+## Build and run on Windows
+
+Shotcut builds on Windows with MSYS2 (see upstream's `CMakePresets.json`, preset `msys2-debug`, and Shotcut's build docs). Oneshot adds no Windows-specific dependencies: everything in `src/oneshot/` is Qt and MLT only, paths go through `QDir`/`QStandardPaths` (generated media lands in `Videos\Oneshot\generated` until the project is saved), and the dev Claude Code agent finds `claude.exe` or npm's `claude.cmd`. Run the local server from PowerShell with `npm run dev` in `oneshot-cloud`, and start Shotcut with the same `ONESHOT_*` variables (`$env:ONESHOT_TOKEN="dev:me:studio"`). The Windows build has not been tried yet.
+
 ### Developer hooks
 
 | Variable | Effect |

@@ -41,10 +41,18 @@ QString ClaudeCodeRunner::executable()
         return QString();
 #endif
     // Apps started from Finder don't get the shell's PATH, so also look where installers put it.
+    // findExecutable also tries .exe/.cmd on Windows (PATHEXT).
     QString path = QStandardPaths::findExecutable("claude");
     const QString home = QDir::homePath();
-    for (const QString &candidate : {home + "/.local/bin/claude", home + "/.claude/local/claude",
-                                     QStringLiteral("/opt/homebrew/bin/claude"), QStringLiteral("/usr/local/bin/claude")}) {
+#ifdef Q_OS_WIN
+    const QString appData = qEnvironmentVariable("APPDATA");
+    const QStringList candidates{home + "/.local/bin/claude.exe", home + "/.claude/local/claude.exe",
+                                 appData + "/npm/claude.cmd"};
+#else
+    const QStringList candidates{home + "/.local/bin/claude", home + "/.claude/local/claude",
+                                 QStringLiteral("/opt/homebrew/bin/claude"), QStringLiteral("/usr/local/bin/claude")};
+#endif
+    for (const QString &candidate : candidates) {
         if (path.isEmpty() && QFileInfo(candidate).isExecutable())
             path = candidate;
     }
@@ -100,7 +108,16 @@ void ClaudeCodeRunner::start(const QString &prompt, const QString &systemPrompt,
             emit failed(tr("Couldn't start Claude Code (%1).").arg(executable()));
     });
     LOG_INFO() << "Claude Code (dev): starting turn" << (sessionId.isEmpty() ? "new session" : sessionId);
-    m_process->start(executable(), args);
+    QString program = executable();
+#ifdef Q_OS_WIN
+    // npm installs a .cmd shim, which only runs through cmd.exe.
+    if (program.endsWith(".cmd", Qt::CaseInsensitive)) {
+        args.prepend(program);
+        args.prepend("/c");
+        program = QStringLiteral("cmd.exe");
+    }
+#endif
+    m_process->start(program, args);
 }
 
 void ClaudeCodeRunner::stop()
