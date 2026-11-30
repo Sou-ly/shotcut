@@ -150,6 +150,7 @@ Rectangle {
             audioIndex: typeof model.audioIndex !== 'undefined' ? model.audioIndex : ""
             group: typeof model.group !== 'undefined' ? model.group : -1
             selected: Logic.selectionContains(timeline.selection, trackIndex, index)
+            agentState: typeof oneshotPresence !== 'undefined' ? (oneshotPresence.revision, oneshotPresence.stateFor(trackRoot.DelegateModel.itemsIndex, index)) : ''
             isTrackMute: trackRoot.isMute
             onClicked: (clip, mouse) => {
                 trackRoot.clipClicked(clip, trackRoot, mouse);

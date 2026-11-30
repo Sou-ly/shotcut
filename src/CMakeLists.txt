@@ -24,6 +24,13 @@ add_executable(shotcut WIN32 MACOSX_BUNDLE
   mcp/shotcuttools.cpp mcp/shotcuttools.h
   mcp/tooldefinition.h
   mcp/toolregistry.cpp mcp/toolregistry.h
+  oneshot/oneshot.cpp oneshot/oneshot.h
+  oneshot/agent/agentdock.cpp oneshot/agent/agentdock.h
+  oneshot/cloud/oneshotapi.cpp oneshot/cloud/oneshotapi.h
+  oneshot/gateway/activitybus.cpp oneshot/gateway/activitybus.h
+  oneshot/gateway/presence.cpp oneshot/gateway/presence.h
+  oneshot/gateway/toolgateway.cpp oneshot/gateway/toolgateway.h
+  oneshot/tools/timelinetools.cpp oneshot/tools/timelinetools.h
   controllers/addonqmlgenerator.cpp controllers/addonqmlgenerator.h
   controllers/filtercontroller.cpp controllers/filtercontroller.h
   controllers/scopecontroller.cpp controllers/scopecontroller.h

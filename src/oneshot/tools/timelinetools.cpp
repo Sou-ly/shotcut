@@ -1,0 +1,445 @@
+/*
+ * Copyright (c) 2026 Meltytech, LLC
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+#include "timelinetools.h"
+
+#include "commands/timelinecommands.h"
+#include "docks/timelinedock.h"
+#include "mainwindow.h"
+#include "mltcontroller.h"
+#include "models/markersmodel.h"
+#include "models/multitrackmodel.h"
+#include "oneshot/gateway/toolgateway.h"
+
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QUndoStack>
+
+#include <cmath>
+
+namespace Oneshot {
+
+namespace {
+
+using Shotcut::Mcp::ToolDefinition;
+
+double fps()
+{
+    const double f = MLT.profile().fps();
+    return f > 0 ? f : 25.0;
+}
+int toFrames(double seconds)
+{
+    return int(std::lround(seconds * fps()));
+}
+double toSeconds(int frames)
+{
+    return std::round(frames / fps() * 1000.0) / 1000.0;
+}
+TimelineDock *timeline()
+{
+    return MAIN.timelineDock();
+}
+MultitrackModel *model()
+{
+    return timeline()->model();
+}
+QJsonObject err(const QString &message)
+{
+    return QJsonObject{{"error", message}};
+}
+QJsonObject clipTarget(int track, int clip)
+{
+    return QJsonObject{{"kind", "clip"}, {"track", track}, {"clip", clip}};
+}
+
+// Schema helpers -------------------------------------------------------------------
+QJsonObject num(const QString &description)
+{
+    return QJsonObject{{"type", "number"}, {"description", description}};
+}
+QJsonObject integer(const QString &description)
+{
+    return QJsonObject{{"type", "integer"}, {"description", description}};
+}
+QJsonObject str(const QString &description)
+{
+    return QJsonObject{{"type", "string"}, {"description", description}};
+}
+QJsonObject boolean(const QString &description)
+{
+    return QJsonObject{{"type", "boolean"}, {"description", description}};
+}
+QJsonObject schema(const QJsonObject &properties, const QStringList &required)
+{
+    return QJsonObject{{"type", "object"},
+                       {"properties", properties},
+                       {"required", QJsonArray::fromStringList(required)}};
+}
+
+// Model access ---------------------------------------------------------------------
+int trackCount()
+{
+    return model()->trackList().size();
+}
+
+std::unique_ptr<Mlt::Playlist> playlist(int track)
+{
+    if (!model()->tractor() || track < 0 || track >= trackCount())
+        return nullptr;
+    std::unique_ptr<Mlt::Producer> p(model()->tractor()->track(model()->trackList().at(track).mlt_index));
+    if (!p || !p->is_valid())
+        return nullptr;
+    return std::unique_ptr<Mlt::Playlist>(new Mlt::Playlist(*p));
+}
+
+// Validates (track, clip) and returns an error message, or empty if fine.
+QString checkClip(int track, int clip, bool allowBlank = false)
+{
+    if (track < 0 || track >= trackCount())
+        return QStringLiteral("No track %1. Call project_map for valid tracks.").arg(track);
+    if (timeline()->isTrackLocked(track))
+        return QStringLiteral("Track %1 is locked.").arg(track);
+    auto pl = playlist(track);
+    if (!pl || clip < 0 || clip >= pl->count())
+        return QStringLiteral("No clip %1 on track %2. Call project_map for valid clips.").arg(clip).arg(track);
+    if (!allowBlank && pl->is_blank(clip))
+        return QStringLiteral("Clip %1 on track %2 is a blank gap.").arg(clip).arg(track);
+    if (model()->isTransition(*pl, clip))
+        return QStringLiteral("Clip %1 on track %2 is a transition.").arg(clip).arg(track);
+    return QString();
+}
+
+int clipIndexAt(int track, int frame)
+{
+    auto pl = playlist(track);
+    return pl ? pl->get_clip_index_at(frame) : -1;
+}
+
+QString clipName(Mlt::ClipInfo &info)
+{
+    if (info.cut && info.cut->get("shotcut:caption"))
+        return QString::fromUtf8(info.cut->get("shotcut:caption"));
+    if (info.producer && info.producer->get("shotcut:caption"))
+        return QString::fromUtf8(info.producer->get("shotcut:caption"));
+    return QFileInfo(QString::fromUtf8(info.resource ? info.resource : "")).fileName();
+}
+
+// Ensures a timeline with at least one track of the right kind; returns the track index.
+int ensureTrack(int requested, bool audio)
+{
+    model()->createIfNeeded();
+    if (requested >= 0 && requested < trackCount())
+        return requested;
+    for (int i = 0; i < trackCount(); ++i) {
+        const bool isAudio = model()->trackList().at(i).type == AudioTrackType;
+        if (isAudio == audio)
+            return i;
+    }
+    MAIN.undoStack()->push(new Timeline::AddTrackCommand(*model(), !audio));
+    for (int i = 0; i < trackCount(); ++i) {
+        if ((model()->trackList().at(i).type == AudioTrackType) == audio)
+            return i;
+    }
+    return 0;
+}
+
+} // namespace
+
+QJsonObject projectMap()
+{
+    QJsonObject map;
+    map["fps"] = fps();
+    map["playhead_seconds"] = toSeconds(qMax(0, timeline()->position()));
+    QJsonArray selection;
+    for (const QPoint &p : timeline()->selection())
+        selection.append(QJsonObject{{"track", p.y()}, {"clip", p.x()}});
+    map["selection"] = selection;
+
+    QJsonArray tracks;
+    int durationFrames = 0;
+    for (int t = 0; t < trackCount(); ++t) {
+        auto pl = playlist(t);
+        if (!pl)
+            continue;
+        QJsonArray clips;
+        for (int c = 0; c < pl->count(); ++c) {
+            std::unique_ptr<Mlt::ClipInfo> info(pl->clip_info(c));
+            if (!info)
+                continue;
+            QJsonObject clip{{"clip", c},
+                             {"start", toSeconds(info->start)},
+                             {"duration", toSeconds(info->frame_count)}};
+            if (pl->is_blank(c)) {
+                clip["blank"] = true;
+            } else {
+                clip["name"] = clipName(*info);
+                clip["source_in"] = toSeconds(info->frame_in);
+                if (model()->isTransition(*pl, c))
+                    clip["transition"] = true;
+            }
+            clips.append(clip);
+            durationFrames = qMax(durationFrames, info->start + info->frame_count);
+        }
+        const auto &tr = model()->trackList().at(t);
+        tracks.append(QJsonObject{{"track", t},
+                                  {"name", model()->getTrackName(t)},
+                                  {"type", tr.type == AudioTrackType ? "audio" : "video"},
+                                  {"locked", timeline()->isTrackLocked(t)},
+                                  {"clips", clips}});
+    }
+    map["tracks"] = tracks;
+    map["duration_seconds"] = toSeconds(durationFrames);
+
+    QJsonArray markers;
+    const auto list = timeline()->markersModel()->getMarkers();
+    for (int i = 0; i < list.size(); ++i) {
+        markers.append(QJsonObject{{"marker", i},
+                                   {"text", list[i].text},
+                                   {"start", toSeconds(list[i].start)},
+                                   {"end", toSeconds(list[i].end)}});
+    }
+    map["markers"] = markers;
+    return map;
+}
+
+void registerTimelineTools(ToolGateway &gateway)
+{
+    auto add = [&gateway](const QString &name,
+                          const QString &description,
+                          const QJsonObject &parameters,
+                          bool writes,
+                          ToolDefinition::Handler handler) {
+        GatewayTool t;
+        t.definition.name = name;
+        t.definition.description = description;
+        t.definition.parameters = parameters;
+        t.definition.handler = std::move(handler);
+        t.writes = writes;
+        gateway.registerTool(t);
+    };
+
+    // ---------------------------------------------------------------- read
+    add("project_map",
+        "The whole timeline: tracks (index, name, video/audio, locked) and their clips (index, "
+        "name, start, duration in seconds; blank gaps are listed and count as clips), markers, "
+        "playhead and selection. Call it again after edits, because clip indexes shift.",
+        schema({}, {}),
+        false,
+        [](const QJsonObject &) { return projectMap(); });
+
+    add("get_focus",
+        "What the user is looking at: playhead time, selected clips and the current track.",
+        schema({}, {}),
+        false,
+        [](const QJsonObject &) {
+            QJsonArray selection;
+            for (const QPoint &p : timeline()->selection())
+                selection.append(QJsonObject{{"track", p.y()}, {"clip", p.x()}});
+            return QJsonObject{{"playhead_seconds", toSeconds(qMax(0, timeline()->position()))},
+                               {"current_track", timeline()->currentTrack()},
+                               {"selection", selection}};
+        });
+
+    // ---------------------------------------------------------------- edit
+    add("add_clip",
+        "Put a media file (video, audio or image) on the timeline. Without at_seconds it is "
+        "appended to the end of the track. mode 'overwrite' (default) places it without moving "
+        "other clips; 'insert' pushes later clips right.",
+        schema({{"path", str("Absolute path of the media file.")},
+                {"track", integer("Track index. Omit to use the first track of the right kind.")},
+                {"at_seconds", num("Timeline position. Omit to append.")},
+                {"mode", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"overwrite", "insert"}}}}},
+               {"path"}),
+        true,
+        [](const QJsonObject &a) {
+            const QString path = a.value("path").toString();
+            if (!QFileInfo::exists(path))
+                return err(QStringLiteral("File not found: %1").arg(path));
+            Mlt::Producer producer(MLT.profile(), path.toUtf8().constData());
+            if (!producer.is_valid())
+                return err(QStringLiteral("Shotcut can't open %1.").arg(path));
+            // Same test Shotcut uses: avformat sets video_index to -1 for audio-only files.
+            const bool audioOnly = producer.get("video_index") && producer.get_int("video_index") == -1;
+            const int track = ensureTrack(a.contains("track") ? a.value("track").toInt() : -1, audioOnly);
+            if (timeline()->isTrackLocked(track))
+                return err(QStringLiteral("Track %1 is locked.").arg(track));
+            const QString xml = MLT.XML(&producer);
+            int clip = -1;
+            if (a.contains("at_seconds")) {
+                const int frame = qMax(0, toFrames(a.value("at_seconds").toDouble()));
+                if (a.value("mode").toString() == QLatin1String("insert"))
+                    MAIN.undoStack()->push(new Timeline::InsertCommand(*model(), *timeline()->markersModel(), track, frame, xml, false));
+                else
+                    MAIN.undoStack()->push(new Timeline::OverwriteCommand(*model(), track, frame, xml, false));
+                clip = clipIndexAt(track, frame);
+            } else {
+                MAIN.undoStack()->push(new Timeline::AppendCommand(*model(), track, xml, false, false));
+                auto pl = playlist(track);
+                clip = pl ? pl->count() - 1 : -1;
+            }
+            // Read the real position back; a new timeline's placeholder blank can shift it.
+            auto pl = playlist(track);
+            const int start = (pl && clip >= 0) ? pl->clip_start(clip) : 0;
+            return QJsonObject{{"ok", true},
+                               {"track", track},
+                               {"clip", clip},
+                               {"start", toSeconds(start)},
+                               {"duration", toSeconds(producer.get_playtime())},
+                               {"targets", QJsonArray{clipTarget(track, clip)}}};
+        });
+
+    add("split_clip",
+        "Cut a clip in two at a timeline time.",
+        schema({{"track", integer("Track index.")},
+                {"clip", integer("Clip index on that track.")},
+                {"at_seconds", num("Timeline time of the cut; must be inside the clip.")}},
+               {"track", "clip", "at_seconds"}),
+        true,
+        [](const QJsonObject &a) {
+            const int track = a.value("track").toInt(), clip = a.value("clip").toInt();
+            const QString problem = checkClip(track, clip);
+            if (!problem.isEmpty())
+                return err(problem);
+            if (!timeline()->split(track, clip, toFrames(a.value("at_seconds").toDouble())))
+                return err(QStringLiteral("at_seconds must be inside the clip (not on its edges)."));
+            return QJsonObject{{"ok", true},
+                               {"targets", QJsonArray{clipTarget(track, clip), clipTarget(track, clip + 1)}}};
+        });
+
+    add("trim_clip",
+        "Shorten a clip from its start and/or end. Positive seconds remove material; negative "
+        "seconds extend it back if the source allows. ripple=true closes the gap.",
+        schema({{"track", integer("Track index.")},
+                {"clip", integer("Clip index.")},
+                {"trim_start_seconds", num("Seconds to remove from the clip's start.")},
+                {"trim_end_seconds", num("Seconds to remove from the clip's end.")},
+                {"ripple", boolean("Shift later clips to close the gap. Default false.")}},
+               {"track", "clip"}),
+        true,
+        [](const QJsonObject &a) {
+            const int track = a.value("track").toInt(), clip = a.value("clip").toInt();
+            const bool ripple = a.value("ripple").toBool(false);
+            const QString problem = checkClip(track, clip);
+            if (!problem.isEmpty())
+                return err(problem);
+            const int inDelta = toFrames(a.value("trim_start_seconds").toDouble());
+            const int outDelta = toFrames(a.value("trim_end_seconds").toDouble());
+            if (!inDelta && !outDelta)
+                return err(QStringLiteral("Give trim_start_seconds and/or trim_end_seconds."));
+            auto *markers = timeline()->markersModel();
+            int target = clip;
+            if (outDelta) {
+                if (!model()->trimClipOutValid(track, clip, outDelta, ripple))
+                    return err(QStringLiteral("That end trim is not possible for this clip."));
+                MAIN.undoStack()->push(new Timeline::TrimClipOutCommand(*model(), *markers, track, clip, outDelta, ripple));
+            }
+            if (inDelta) {
+                if (!model()->trimClipInValid(track, clip, inDelta, ripple))
+                    return err(QStringLiteral("That start trim is not possible for this clip."));
+                MAIN.undoStack()->push(new Timeline::TrimClipInCommand(*model(), *markers, track, clip, inDelta, ripple));
+                // Without ripple a blank appears before the clip, so it moves one index right.
+                if (!ripple && clip > 0) {
+                    auto pl = playlist(track);
+                    if (pl && clip + 1 < pl->count() && pl->is_blank(clip))
+                        target = clip + 1;
+                } else if (!ripple && clip == 0) {
+                    target = 1;
+                }
+            }
+            return QJsonObject{{"ok", true}, {"targets", QJsonArray{clipTarget(track, target)}}};
+        });
+
+    add("remove_clip",
+        "Delete a clip. ripple=true (default) closes the gap; false leaves a blank.",
+        schema({{"track", integer("Track index.")},
+                {"clip", integer("Clip index.")},
+                {"ripple", boolean("Close the gap. Default true.")}},
+               {"track", "clip"}),
+        true,
+        [](const QJsonObject &a) {
+            const int track = a.value("track").toInt(), clip = a.value("clip").toInt();
+            const QString problem = checkClip(track, clip);
+            if (!problem.isEmpty())
+                return err(problem);
+            if (a.value("ripple").toBool(true))
+                MAIN.undoStack()->push(new Timeline::RemoveCommand(*model(), *timeline()->markersModel(), track, clip));
+            else
+                MAIN.undoStack()->push(new Timeline::LiftCommand(*model(), track, clip));
+            return QJsonObject{{"ok", true}, {"targets", QJsonArray{}}};
+        });
+
+    add("move_clip",
+        "Move a clip to a new time, optionally on another track of the same kind. It overwrites "
+        "whatever is there and leaves a gap where it was.",
+        schema({{"track", integer("Track index.")},
+                {"clip", integer("Clip index.")},
+                {"to_seconds", num("New start time on the timeline.")},
+                {"to_track", integer("Destination track. Default: same track.")}},
+               {"track", "clip", "to_seconds"}),
+        true,
+        [](const QJsonObject &a) {
+            const int track = a.value("track").toInt(), clip = a.value("clip").toInt();
+            const int toTrack = a.contains("to_track") ? a.value("to_track").toInt() : track;
+            QString problem = checkClip(track, clip);
+            if (problem.isEmpty() && (toTrack < 0 || toTrack >= trackCount()))
+                problem = QStringLiteral("No track %1.").arg(toTrack);
+            if (problem.isEmpty() && timeline()->isTrackLocked(toTrack))
+                problem = QStringLiteral("Track %1 is locked.").arg(toTrack);
+            if (problem.isEmpty()
+                && model()->trackList().at(track).type != model()->trackList().at(toTrack).type)
+                problem = QStringLiteral("A clip can only move between tracks of the same kind.");
+            if (!problem.isEmpty())
+                return err(problem);
+            auto info = model()->getClipInfo(track, clip);
+            if (!info || !info->producer)
+                return err(QStringLiteral("Can't read that clip."));
+            Mlt::Producer p(MLT.profile(), "xml-string", MLT.XML(info->producer).toUtf8().constData());
+            p.set_in_and_out(info->frame_in, info->frame_out);
+            const QString xml = MLT.XML(&p);
+            const int frame = qMax(0, toFrames(a.value("to_seconds").toDouble()));
+            MAIN.undoStack()->push(new Timeline::LiftCommand(*model(), track, clip));
+            MAIN.undoStack()->push(new Timeline::OverwriteCommand(*model(), toTrack, frame, xml, false));
+            const int newClip = clipIndexAt(toTrack, frame);
+            return QJsonObject{{"ok", true},
+                               {"track", toTrack},
+                               {"clip", newClip},
+                               {"targets", QJsonArray{clipTarget(toTrack, newClip)}}};
+        });
+
+    add("add_marker",
+        "Add a marker on the timeline ruler, or a range marker when end_seconds is given.",
+        schema({{"at_seconds", num("Marker time.")},
+                {"end_seconds", num("End of a range marker. Optional.")},
+                {"text", str("Label.")}},
+               {"at_seconds", "text"}),
+        true,
+        [](const QJsonObject &a) {
+            if (!model()->tractor())
+                return err(QStringLiteral("There is no timeline yet. Add a clip first."));
+            Markers::Marker m;
+            m.text = a.value("text").toString();
+            m.start = qMax(0, toFrames(a.value("at_seconds").toDouble()));
+            m.end = a.contains("end_seconds") ? qMax(m.start, toFrames(a.value("end_seconds").toDouble())) : m.start;
+            m.color = QColor(QStringLiteral("#0b7a83"));
+            timeline()->markersModel()->append(m);
+            return QJsonObject{{"ok", true},
+                               {"targets", QJsonArray{QJsonObject{{"kind", "time"}, {"seconds", toSeconds(m.start)}}}}};
+        });
+}
+
+} // namespace Oneshot

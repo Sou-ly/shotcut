@@ -17,6 +17,7 @@
 
 #include "timelinedock.h"
 
+#include "oneshot/gateway/presence.h"
 #include "Logger.h"
 #include "abstractproducerwidget.h"
 #include "actions.h"
@@ -410,6 +411,8 @@ TimelineDock::TimelineDock(QWidget *parent)
     QmlUtilities::setCommonProperties(m_quickView.rootContext());
     m_quickView.rootContext()->setContextProperty("view", new QmlView(&m_quickView));
     m_quickView.rootContext()->setContextProperty("timeline", this);
+    // Oneshot live highlights: which clips an agent is touching (src/oneshot/gateway/presence.h).
+    m_quickView.rootContext()->setContextProperty("oneshotPresence", &Oneshot::Presence::instance());
     m_quickView.rootContext()->setContextProperty("multitrack", &m_model);
     m_quickView.rootContext()->setContextProperty("markers", &m_markersModel);
     m_quickView.rootContext()->setContextProperty("subtitlesModel", &m_subtitlesModel);

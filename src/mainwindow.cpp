@@ -36,6 +36,7 @@
 #include "dialogs/textviewerdialog.h"
 #include "dialogs/unlinkedfilesdialog.h"
 #include "docks/coproducerdock.h"
+#include "oneshot/oneshot.h"
 #include "docks/elementsdock.h"
 #include "docks/encodedock.h"
 #include "docks/filesdock.h"
@@ -999,6 +1000,12 @@ void MainWindow::setupAndConnectDocks()
     addDockWidget(Qt::RightDockWidgetArea, m_filesDock);
     addDockWidget(Qt::RightDockWidgetArea, m_elementsDock);
     addDockWidget(Qt::RightDockWidgetArea, m_coproducerDock);
+    // Oneshot: the agent panel, gateway tools and MCP write tools (src/oneshot/).
+    if (auto *oneshotDock = Oneshot::install(this, m_mcpServer)) {
+        addDockWidget(Qt::RightDockWidgetArea, oneshotDock);
+        ui->menuView->addAction(oneshotDock->toggleViewAction());
+        oneshotDock->toggleViewAction()->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_L));
+    }
     splitDockWidget(m_recentDock, findChild<QDockWidget *>("AudioWaveformDock"), Qt::Vertical);
     splitDockWidget(audioMeterDock, m_recentDock, Qt::Horizontal);
     tabifyDockWidget(m_recentDock, m_filesDock);

@@ -48,6 +48,8 @@ Rectangle {
     readonly property int readonlyClipIndex: index
     property int originalX: x
     property bool selected: false
+    // Oneshot presence: '' | 'working' | 'changed' | 'pending' (src/oneshot/gateway/presence.h)
+    property string agentState: ''
     property string hash: ''
     property double speed: 1
     property string audioIndex: ''
@@ -1029,5 +1031,28 @@ Rectangle {
         topRightRadius: optionalCornerRadius(_roundRight)
         bottomRightRadius: optionalCornerRadius(_roundRight)
         z: 10
+    }
+
+    // Oneshot: outline on clips an agent is touching. Teal pulse = working, green = just
+    // changed (fades), amber = waiting for review.
+    Rectangle {
+        id: agentMark
+
+        anchors.fill: parent
+        visible: clipRoot.agentState !== '' && !clipRoot.isBlank
+        color: 'transparent'
+        border.width: 3
+        border.color: clipRoot.agentState === 'working' ? '#43b9c2' : clipRoot.agentState === 'pending' ? '#f0a24e' : '#6fd08f'
+        radius: clipRoot._cornerRadius
+        z: 11
+
+        SequentialAnimation on opacity {
+            running: clipRoot.agentState === 'working'
+            loops: Animation.Infinite
+            onStopped: agentMark.opacity = 1
+
+            NumberAnimation { from: 1; to: 0.35; duration: 350 }
+            NumberAnimation { from: 0.35; to: 1; duration: 350 }
+        }
     }
 }
