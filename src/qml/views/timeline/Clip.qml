@@ -1033,8 +1033,8 @@ Rectangle {
         z: 10
     }
 
-    // Oneshot: outline on clips an agent is touching. Teal pulse = working, green = just
-    // changed (fades), amber = waiting for review.
+    // Oneshot: outline on clips an agent is touching (mockup colours). Amber pulse = working,
+    // green = just changed (fades), blue = waiting for review.
     Rectangle {
         id: agentMark
 
@@ -1042,7 +1042,7 @@ Rectangle {
         visible: clipRoot.agentState !== '' && !clipRoot.isBlank
         color: 'transparent'
         border.width: 3
-        border.color: clipRoot.agentState === 'working' ? '#43b9c2' : clipRoot.agentState === 'pending' ? '#f0a24e' : '#6fd08f'
+        border.color: clipRoot.agentState === 'working' ? '#f5a524' : clipRoot.agentState === 'pending' ? '#7aa7ff' : '#7fd1a8'
         radius: clipRoot._cornerRadius
         z: 11
 

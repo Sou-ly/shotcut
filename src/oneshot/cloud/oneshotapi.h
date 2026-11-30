@@ -60,6 +60,11 @@ public:
     // Returns a local job key that later signals refer to.
     QString submitGeneration(const QJsonObject &request, const QString &saveDir);
 
+    // GET /v1/me/usage → usageUpdated(fraction of the 5-hour agent window used, 0..1).
+    void fetchUsage();
+    // GET /v1/catalog → agentModelChanged(default model of the oneshot/agent role).
+    void fetchCatalog();
+
 signals:
     void signInCodeReady(const QString &userCode, const QString &verificationUrl);
     void signedIn(const QJsonObject &me);
@@ -67,6 +72,8 @@ signals:
     void generationProgress(const QString &key, const QString &status, double progress);
     void generationReady(const QString &key, const QString &localPath, const QJsonObject &generation);
     void generationFailed(const QString &key, const QString &message);
+    void usageUpdated(double agentWindowUsed, const QJsonObject &usage);
+    void agentModelChanged(const QString &modelId);
 
 private:
     explicit OneshotApi(QObject *parent = nullptr);

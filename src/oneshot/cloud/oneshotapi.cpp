@@ -180,6 +180,44 @@ void OneshotApi::pollSignIn()
     });
 }
 
+// ------------------------------------------------------------------ account
+
+void OneshotApi::fetchUsage()
+{
+    if (!isSignedIn())
+        return;
+    auto *reply = send("GET", "/me/usage");
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError)
+            return;
+        const QJsonObject u = QJsonDocument::fromJson(reply->readAll()).object();
+        double used = 0;
+        for (const auto &w : u.value("windows").toArray()) {
+            if (w.toObject().value("id").toString() == QLatin1String("agent.5h"))
+                used = w.toObject().value("used").toDouble();
+        }
+        emit usageUpdated(used, u);
+    });
+}
+
+void OneshotApi::fetchCatalog()
+{
+    if (!isSignedIn())
+        return;
+    auto *reply = send("GET", "/catalog");
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError)
+            return;
+        const QJsonObject c = QJsonDocument::fromJson(reply->readAll()).object();
+        for (const auto &r : c.value("roles").toArray()) {
+            if (r.toObject().value("id").toString() == QLatin1String("oneshot/agent"))
+                emit agentModelChanged(r.toObject().value("defaultModel").toString());
+        }
+    });
+}
+
 // ------------------------------------------------------------------ generations
 
 QString OneshotApi::submitGeneration(const QJsonObject &request, const QString &saveDir)

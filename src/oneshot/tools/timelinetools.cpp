@@ -24,6 +24,7 @@
 #include "models/markersmodel.h"
 #include "models/multitrackmodel.h"
 #include "oneshot/gateway/toolgateway.h"
+#include "player.h"
 
 #include <QFileInfo>
 #include <QJsonArray>
@@ -156,6 +157,22 @@ int ensureTrack(int requested, bool audio)
             return i;
     }
     return 0;
+}
+
+// After an agent edit the player should show the timeline (Shotcut only does this in its own
+// UI paths). With nothing open, load the multitrack the way MainWindow::seekTimeline does.
+void showTimelineInPlayer()
+{
+    auto *multitrack = MAIN.multitrack();
+    if (!multitrack || !multitrack->is_valid())
+        return;
+    if (!MLT.producer() || !MLT.producer()->is_valid()) {
+        MLT.setProducer(new Mlt::Producer(*multitrack));
+        MAIN.player()->onProducerOpened(false);
+        MAIN.player()->switchToTab(Player::ProjectTabIndex);
+    } else if ((void *) MLT.producer()->get_producer() != (void *) multitrack->get_producer()) {
+        MAIN.seekTimeline(qMax(0, timeline()->position()), false);
+    }
 }
 
 } // namespace
@@ -292,6 +309,7 @@ void registerTimelineTools(ToolGateway &gateway)
                 auto pl = playlist(track);
                 clip = pl ? pl->count() - 1 : -1;
             }
+            showTimelineInPlayer();
             // Read the real position back; a new timeline's placeholder blank can shift it.
             auto pl = playlist(track);
             const int start = (pl && clip >= 0) ? pl->clip_start(clip) : 0;

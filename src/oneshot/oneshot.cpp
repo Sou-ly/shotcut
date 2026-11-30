@@ -22,8 +22,13 @@
 #include "oneshot/agent/agentdock.h"
 #include "oneshot/gateway/toolgateway.h"
 #include "oneshot/tools/timelinetools.h"
+#include "oneshot/ui/mediadock.h"
+#include "oneshot/ui/theme.h"
+#include "oneshot/ui/workspace.h"
 
+#include <QAction>
 #include <QMainWindow>
+#include <QMenu>
 #include <QTimer>
 
 namespace Oneshot {
@@ -32,7 +37,8 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
 {
     auto &gateway = ToolGateway::instance();
     registerTimelineTools(gateway);
-    AgentDock::registerGenerationTool();
+    AgentDock::registerAgentTools();
+    applyTheme();
 
     // External agents (Claude Code, Cursor, ...) get the same tools over MCP, routed through
     // the gateway, so their edits are policy-checked, undoable and shown live like ours.
@@ -49,12 +55,27 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     LOG_INFO() << "Oneshot installed:" << gateway.definitions(true).size() << "tools";
     auto *dock = new AgentDock(window);
     dock->setMinimumWidth(320);
-    // MainWindow restores the saved layout after construction, which leaves a dock it
-    // doesn't know hidden. Bring the agent panel up once the window is on screen.
-    QTimer::singleShot(0, dock, [dock]() {
-        dock->show();
-        dock->raise();
-    });
+    auto *media = new MediaDock(window);
+    media->setMinimumWidth(240);
+    window->addDockWidget(Qt::LeftDockWidgetArea, media);
+    // MainWindow restores its saved layout after construction; apply the Oneshot layout
+    // once the window is up, and offer it in the View menu to re-apply later.
+    QTimer::singleShot(0, dock, [window, dock]() { applyWorkspace(window, dock); });
+    if (auto *view = window->findChild<QMenu *>("menuView")) {
+        auto *action = new QAction(QObject::tr("Oneshot Layout"), window);
+        action->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_0));
+        QObject::connect(action, &QAction::triggered, window, [window, dock]() { applyWorkspace(window, dock); });
+        view->insertAction(view->actions().value(0), action);
+    }
+    // ONESHOT_SNAPSHOT=/path.png saves the window as an image after ONESHOT_SNAPSHOT_DELAY ms
+    // (default 9000), for checking the layout without OS screen-recording permission.
+    const QString snapshot = qEnvironmentVariable("ONESHOT_SNAPSHOT");
+    if (!snapshot.isEmpty()) {
+        const int delay = qEnvironmentVariableIntValue("ONESHOT_SNAPSHOT_DELAY");
+        QTimer::singleShot(delay > 0 ? delay : 9000, window, [window, snapshot]() {
+            LOG_INFO() << "Oneshot snapshot" << snapshot << window->grab().save(snapshot);
+        });
+    }
     return dock;
 }
 

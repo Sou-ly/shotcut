@@ -71,6 +71,10 @@ public:
     bool inTurn() const { return !m_turnId.isEmpty(); }
     Policy policy() const { return m_policy; }
 
+    // The mode the user picked (top bar and agent panel share it). Saved in settings.
+    Policy mode() const;
+    void setMode(Policy mode);
+
     // Review mode: the last finished turn that changed something, if it is still pending.
     QString pendingTurn() const { return m_pendingTurn; }
     void acceptPending();
@@ -79,6 +83,7 @@ public:
 
 signals:
     void pendingChanged();
+    void modeChanged(Oneshot::Policy mode);
 
 private:
     explicit ToolGateway(QObject *parent = nullptr);

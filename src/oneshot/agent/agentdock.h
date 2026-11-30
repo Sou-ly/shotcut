@@ -23,77 +23,105 @@
 
 #include <QDockWidget>
 #include <QList>
+#include <QVariantList>
 
-class QComboBox;
-class QLabel;
-class QListWidget;
-class QPlainTextEdit;
-class QPushButton;
-class QTextBrowser;
+class QQuickWidget;
 
 namespace Oneshot {
 
-// The global agent panel (Cursor's chat panel, for video). One conversation that knows
-// the whole project. Modes: Ask (read-only), Review (changes stay pending), Oneshot (YOLO).
+// The global agent panel (Cursor's chat panel, for video): one conversation that knows the
+// whole project. The UI is QML (src/qml/views/oneshot/agent.qml, laid out like the mockup);
+// this class runs the agent loop and exposes plain lists for the QML to draw.
 // Every edit goes through the ToolGateway, so it is undoable and shows up live.
 class AgentDock : public QDockWidget
 {
     Q_OBJECT
+    Q_PROPERTY(QVariantList messages READ messages NOTIFY changed)
+    Q_PROPERTY(QString streaming READ streaming NOTIFY changed)
+    Q_PROPERTY(QVariantList plan READ plan NOTIFY changed)
+    Q_PROPERTY(QVariantList activity READ activity NOTIFY changed)
+    Q_PROPERTY(QVariantList mentions READ mentions NOTIFY changed)
+    Q_PROPERTY(QString title READ title NOTIFY changed)
+    Q_PROPERTY(int turn READ turn NOTIFY changed)
+    Q_PROPERTY(QString model READ model NOTIFY changed)
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
+    Q_PROPERTY(QString account READ account NOTIFY changed)
+    Q_PROPERTY(QString signInCode READ signInCode NOTIFY changed)
+    Q_PROPERTY(QString server READ server NOTIFY changed)
+    Q_PROPERTY(bool pending READ pending NOTIFY changed)
+    Q_PROPERTY(int changes READ changes NOTIFY changed)
+    Q_PROPERTY(int mode READ mode NOTIFY changed)
 
 public:
     explicit AgentDock(QWidget *parent = nullptr);
 
-    // Registers generate_media on the gateway (it needs the API client and this panel).
-    static void registerGenerationTool();
+    // Registers generate_media and update_plan on the gateway.
+    static void registerAgentTools();
 
-private slots:
-    void onSendClicked();
-    void onSignInClicked();
-    void onServerClicked();
-    void onNewChat();
+    QVariantList messages() const { return m_messages; }
+    QString streaming() const { return m_streaming; }
+    QVariantList plan() const { return m_plan; }
+    QVariantList activity() const { return m_activity; }
+    QVariantList mentions() const;
+    QString title() const { return m_title; }
+    int turn() const { return m_turns; }
+    QString model() const { return m_model; }
+    bool busy() const { return m_busy; }
+    bool signedIn() const;
+    QString account() const;
+    QString signInCode() const { return m_signInCode; }
+    QString server() const;
+    bool pending() const;
+    int changes() const { return m_changes; }
+    int mode() const;
+
+    Q_INVOKABLE void send(const QString &text);
+    Q_INVOKABLE void stop();
+    Q_INVOKABLE void signIn();
+    Q_INVOKABLE void signOut();
+    Q_INVOKABLE void setServer(const QString &url);
+    Q_INVOKABLE void newChat();
+    Q_INVOKABLE void accept();
+    Q_INVOKABLE void reject();
+    Q_INVOKABLE void setMode(int mode);
+
+signals:
+    void changed();
+
+private:
     void onActivity(const Oneshot::ActivityEvent &event);
     void onTokenReceived(const QString &token);
     void onResponseReceived(const QString &text, const Coproducer::Usage &usage);
     void onToolCallsRequested(const QList<Coproducer::ToolCall> &calls, const QString &content);
     void onErrorOccurred(const QString &message);
-    void updateReviewBar();
-    void updateAccount();
-
-private:
-    struct Entry
-    {
-        enum Kind { User, Assistant, Tool, Error, Info } kind;
-        QString text;
-    };
-
     void ensureProvider();
     void sendToModel();
     void runNextToolCall();
     void finishTurn();
-    void setBusy(bool busy);
-    void append(Entry::Kind kind, const QString &text);
-    void render();
+    void addMessage(const QString &kind, const QString &text);
     QString systemPrompt() const;
+    QString whereLabel(const QJsonArray &targets, const QString &actor) const;
 
-    QComboBox *m_mode;
-    QLabel *m_account;
-    QPushButton *m_signIn;
-    QTextBrowser *m_transcript;
-    QListWidget *m_activity;
-    QWidget *m_reviewBar;
-    QLabel *m_reviewLabel;
-    QPlainTextEdit *m_input;
-    QPushButton *m_send;
-
+    QQuickWidget *m_qview;
     Coproducer::ChatProvider *m_provider = nullptr;
     QString m_providerToken;
-    QList<Coproducer::ChatMessage> m_history; // user/assistant/tool, without the system prompt
-    QList<Entry> m_entries;
+    QList<Coproducer::ChatMessage> m_history; // without the system prompt
+    QVariantList m_messages; // {kind: user|assistant|error|info, text}
+    QVariantList m_plan;     // {text, status: done|active|todo}
+    QVariantList m_activity; // {seq, status: working|done|failed|pending, where, label, detail, job}
     QList<Coproducer::ToolCall> m_queuedCalls;
     QString m_streaming;
+    QString m_title;
+    QString m_model;
+    QString m_signInCode;
     int m_turns = 0;
     int m_rounds = 0;
+    int m_changes = 0;
     bool m_busy = false;
+    bool m_stopped = false;
+
+    static AgentDock *s_instance;
 };
 
 } // namespace Oneshot

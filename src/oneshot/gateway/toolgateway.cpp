@@ -22,6 +22,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSettings>
 #include <QUndoStack>
 
 namespace Oneshot {
@@ -43,9 +44,37 @@ QJsonArray targetsFromArguments(const QJsonObject &a)
 
 namespace {
 
-// "split_clip track 0 clip 2 at 4.5s" style line for the feed.
+QString secs(const QJsonValue &v)
+{
+    return QString::number(v.toDouble(), 'g', 4) + QLatin1Char('s');
+}
+
+// One plain line for the activity feed, e.g. "split clip 2 at 4.5s".
 QString describe(const QString &tool, const QJsonObject &a)
 {
+    const QString clip = QStringLiteral("clip %1").arg(a.value("clip").toInt());
+    if (tool == QLatin1String("add_clip"))
+        return QStringLiteral("add %1").arg(a.value("path").toString().section('/', -1))
+               + (a.contains("at_seconds") ? QStringLiteral(" at ") + secs(a.value("at_seconds")) : QString());
+    if (tool == QLatin1String("split_clip"))
+        return QStringLiteral("split %1 at %2").arg(clip, secs(a.value("at_seconds")));
+    if (tool == QLatin1String("trim_clip")) {
+        QStringList parts;
+        if (a.contains("trim_start_seconds"))
+            parts << QStringLiteral("start −%1").arg(secs(a.value("trim_start_seconds")));
+        if (a.contains("trim_end_seconds"))
+            parts << QStringLiteral("end −%1").arg(secs(a.value("trim_end_seconds")));
+        return QStringLiteral("trim %1 %2").arg(clip, parts.join(", "));
+    }
+    if (tool == QLatin1String("remove_clip"))
+        return QStringLiteral("remove %1").arg(clip) + (a.value("ripple").toBool(true) ? QStringLiteral(", close gap") : QString());
+    if (tool == QLatin1String("move_clip"))
+        return QStringLiteral("move %1 to %2").arg(clip, secs(a.value("to_seconds")));
+    if (tool == QLatin1String("add_marker"))
+        return QStringLiteral("marker “%1” at %2").arg(a.value("text").toString(), secs(a.value("at_seconds")));
+    if (tool == QLatin1String("generate_media"))
+        return QStringLiteral("generate %1 · “%2”").arg(a.value("kind").toString(), a.value("prompt").toString().left(40));
+
     QStringList parts{tool};
     for (auto it = a.begin(); it != a.end(); ++it) {
         if (it.key() == "path" || it.key() == "prompt") {
@@ -71,6 +100,20 @@ ToolGateway &ToolGateway::instance()
 ToolGateway::ToolGateway(QObject *parent)
     : QObject(parent)
 {}
+
+Policy ToolGateway::mode() const
+{
+    const int v = QSettings().value("oneshot/mode", int(Policy::Review)).toInt();
+    return v >= 0 && v <= 2 ? Policy(v) : Policy::Review;
+}
+
+void ToolGateway::setMode(Policy mode)
+{
+    if (mode == this->mode())
+        return;
+    QSettings().setValue("oneshot/mode", int(mode));
+    emit modeChanged(mode);
+}
 
 void ToolGateway::registerTool(const GatewayTool &tool)
 {
