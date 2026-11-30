@@ -181,6 +181,100 @@ void showTimelineInPlayer()
 
 } // namespace
 
+QString mediaClipXml(const QString &path, double seconds, const QPair<QString, QString> &tag, QString *error,
+                     bool *audioOnly, double *length)
+{
+    auto fail = [error](const QString &m) {
+        if (error)
+            *error = m;
+        return QString();
+    };
+    if (!QFileInfo::exists(path))
+        return fail(QStringLiteral("File not found: %1").arg(path));
+    Mlt::Producer producer(MLT.profile(), path.toUtf8().constData());
+    if (!producer.is_valid())
+        return fail(QStringLiteral("Shotcut can't open %1.").arg(path));
+    // Stills are endless in MLT; give them Shotcut's default duration (as its own open path
+    // does), or the one asked for. Detect them by length too: depending on the MLT build an
+    // image may open through avformat, which setImageDurationFromDefault doesn't recognise.
+    MLT.setImageDurationFromDefault(&producer);
+    if (producer.get_length() >= INT_MAX / 2) {
+        producer.set("length", qRound(fps() * Mlt::kMaxImageDurationSecs));
+        producer.set_in_and_out(0, qRound(fps() * Settings.imageDuration()) - 1);
+    }
+    if (seconds > 0) {
+        const int frames = qMax(1, toFrames(seconds));
+        if (frames > producer.get_length())
+            return fail(QStringLiteral("That file is only %1 s long.").arg(toSeconds(producer.get_length())));
+        producer.set_in_and_out(0, frames - 1);
+    }
+    if (!tag.first.isEmpty())
+        producer.set(tag.first.toUtf8().constData(), tag.second.toUtf8().constData());
+    // Same test Shotcut uses: avformat sets video_index to -1 for audio-only files.
+    if (audioOnly)
+        *audioOnly = producer.get("video_index") && producer.get_int("video_index") == -1;
+    if (length)
+        *length = toSeconds(producer.get_playtime());
+    return MLT.XML(&producer);
+}
+
+QString textCardXml(const QString &text, double seconds, const QString &position, const QString &background,
+                    const QPair<QString, QString> &tag)
+{
+    Mlt::Filter filter(MLT.profile(), "dynamictext");
+    if (!filter.is_valid())
+        return QString();
+    const int frames = qMax(1, toFrames(seconds));
+    Mlt::Producer p(MLT.profile(), "color:");
+    p.set("resource", background.toUtf8().constData());
+    p.set("mlt_image_format", "rgba");
+    p.set("length", frames);
+    p.set_in_and_out(0, frames - 1);
+    p.set("shotcut:caption", text.left(40).toUtf8().constData());
+    if (!tag.first.isEmpty())
+        p.set(tag.first.toUtf8().constData(), tag.second.toUtf8().constData());
+    // Same look as Shotcut's Text producer: bold white with a dark outline.
+    const int w = MLT.profile().width(), h = MLT.profile().height();
+    filter.set("shotcut:filter", "dynamicText");
+    filter.set("argument", text.toUtf8().constData());
+    filter.set("family", "Helvetica");
+    filter.set("weight", int(QFont::Bold));
+    filter.set("outline", 3);
+    filter.set("fgcolour", "#ffffffff");
+    filter.set("bgcolour", "#00000000");
+    filter.set("olcolour", "#aa000000");
+    filter.set("style", "normal");
+    filter.set("size", qMax(12, h / 14));
+    filter.set("halign", "center");
+    filter.set("valign", position == QLatin1String("middle") ? "middle" : "top");
+    const QString geometry = position == QLatin1String("top")      ? QStringLiteral("0 %1 %2 %3 1").arg(h / 20).arg(w).arg(h / 4)
+                             : position == QLatin1String("middle") ? QStringLiteral("0 0 %1 %2 1").arg(w).arg(h)
+                                                                   : QStringLiteral("0 %1 %2 %3 1").arg(qRound(0.75 * h)).arg(w).arg(h / 4);
+    filter.set("geometry", geometry.toUtf8().constData());
+    p.attach(filter);
+    return MLT.XML(&p);
+}
+
+int namedVideoTrack(const QString &name)
+{
+    model()->createIfNeeded();
+    for (int i = 0; i < trackCount(); ++i) {
+        if (model()->getTrackName(i) == name && model()->trackList().at(i).type == VideoTrackType)
+            return i;
+    }
+    MAIN.undoStack()->push(new Timeline::AddTrackCommand(*model(), true));
+    // The new video track has the highest number.
+    int best = -1;
+    for (int i = 0; i < trackCount(); ++i) {
+        const auto &t = model()->trackList().at(i);
+        if (t.type == VideoTrackType && (best < 0 || t.number > model()->trackList().at(best).number))
+            best = i;
+    }
+    if (best >= 0)
+        MAIN.undoStack()->push(new Timeline::NameTrackCommand(*model(), best, name));
+    return best;
+}
+
 namespace {
 QString clockOf(double seconds)
 {
@@ -398,33 +492,15 @@ void registerTimelineTools(ToolGateway &gateway)
             const QString path = a.value("path").toString();
             if (!QFileInfo::exists(path))
                 return err(QStringLiteral("File not found: %1").arg(path));
-            Mlt::Producer producer(MLT.profile(), path.toUtf8().constData());
-            if (!producer.is_valid())
-                return err(QStringLiteral("Shotcut can't open %1.").arg(path));
-            // Stills are endless in MLT; give them Shotcut's default duration (as its own open
-            // path does), or the one asked for. Detect them by length too: depending on the
-            // MLT build an image may open through avformat, which setImageDurationFromDefault
-            // doesn't recognise.
-            MLT.setImageDurationFromDefault(&producer);
-            const QString suffix = QFileInfo(path).suffix().toLower();
-            const bool still = producer.get_length() >= INT_MAX / 2
-                               || QStringList{"png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff"}.contains(suffix);
-            if (still && producer.get_length() >= INT_MAX / 2) {
-                producer.set("length", qRound(fps() * Mlt::kMaxImageDurationSecs));
-                producer.set_in_and_out(0, qRound(fps() * Settings.imageDuration()) - 1);
-            }
-            if (a.contains("duration_seconds")) {
-                const int frames = qMax(1, toFrames(a.value("duration_seconds").toDouble()));
-                if (frames > producer.get_length())
-                    return err(QStringLiteral("That file is only %1 s long.").arg(toSeconds(producer.get_length())));
-                producer.set_in_and_out(0, frames - 1);
-            }
-            // Same test Shotcut uses: avformat sets video_index to -1 for audio-only files.
-            const bool audioOnly = producer.get("video_index") && producer.get_int("video_index") == -1;
+            QString problem;
+            bool audioOnly = false;
+            double seconds = 0;
+            const QString xml = mediaClipXml(path, a.value("duration_seconds").toDouble(0), {}, &problem, &audioOnly, &seconds);
+            if (xml.isEmpty())
+                return err(problem);
             const int track = ensureTrack(a.contains("track") ? a.value("track").toInt() : -1, audioOnly);
             if (timeline()->isTrackLocked(track))
                 return err(QStringLiteral("Track %1 is locked.").arg(track));
-            const QString xml = MLT.XML(&producer);
             int clip = -1;
             if (a.contains("at_seconds")) {
                 const int frame = qMax(0, toFrames(a.value("at_seconds").toDouble()));
@@ -446,7 +522,7 @@ void registerTimelineTools(ToolGateway &gateway)
                                {"track", track},
                                {"clip", clip},
                                {"start", toSeconds(start)},
-                               {"duration", toSeconds(producer.get_playtime())},
+                               {"duration", seconds},
                                {"targets", QJsonArray{clipTarget(track, clip)}}};
         });
 
@@ -625,61 +701,15 @@ void registerTimelineTools(ToolGateway &gateway)
             const QString text = a.value("text").toString();
             if (text.trimmed().isEmpty())
                 return err(QStringLiteral("Give the text to show."));
-            Mlt::Filter filter(MLT.profile(), "dynamictext");
-            if (!filter.is_valid())
+            const QString xml = textCardXml(text, a.value("duration_seconds").toDouble(3.0), a.value("position").toString("bottom"));
+            if (xml.isEmpty())
                 return err(QStringLiteral("Text isn't available in this build (no dynamictext filter)."));
-            const int frames = qMax(1, toFrames(a.value("duration_seconds").toDouble(3.0)));
-            Mlt::Producer p(MLT.profile(), "color:");
-            p.set("resource", "#00000000");
-            p.set("mlt_image_format", "rgba");
-            p.set("length", frames);
-            p.set_in_and_out(0, frames - 1);
-            p.set("shotcut:caption", text.left(40).toUtf8().constData());
-            // Same look as Shotcut's Text producer: bold white with a dark outline.
-            const int w = MLT.profile().width(), h = MLT.profile().height();
-            const QString pos = a.value("position").toString("bottom");
-            filter.set("shotcut:filter", "dynamicText");
-            filter.set("argument", text.toUtf8().constData());
-            filter.set("family", "Helvetica");
-            filter.set("weight", int(QFont::Bold));
-            filter.set("outline", 3);
-            filter.set("fgcolour", "#ffffffff");
-            filter.set("bgcolour", "#00000000");
-            filter.set("olcolour", "#aa000000");
-            filter.set("style", "normal");
-            filter.set("size", qMax(12, h / 14));
-            filter.set("halign", "center");
-            filter.set("valign", pos == QLatin1String("middle") ? "middle" : "top");
-            const QString geometry = pos == QLatin1String("top")      ? QStringLiteral("0 %1 %2 %3 1").arg(h / 20).arg(w).arg(h / 4)
-                                     : pos == QLatin1String("middle") ? QStringLiteral("0 0 %1 %2 1").arg(w).arg(h)
-                                                                      : QStringLiteral("0 %1 %2 %3 1").arg(qRound(0.75 * h)).arg(w).arg(h / 4);
-            filter.set("geometry", geometry.toUtf8().constData());
-            p.attach(filter);
 
-            int track = a.contains("track") ? a.value("track").toInt() : -1;
-            model()->createIfNeeded();
-            if (track < 0) {
-                for (int i = 0; i < trackCount(); ++i) {
-                    if (model()->getTrackName(i) == QLatin1String("Titles"))
-                        track = i;
-                }
-            }
-            if (track < 0) {
-                MAIN.undoStack()->push(new Timeline::AddTrackCommand(*model(), true));
-                // The new video track has the highest number.
-                int best = -1;
-                for (int i = 0; i < trackCount(); ++i) {
-                    const auto &t = model()->trackList().at(i);
-                    if (t.type == VideoTrackType && (best < 0 || t.number > model()->trackList().at(best).number))
-                        best = i;
-                }
-                track = best;
-                MAIN.undoStack()->push(new Timeline::NameTrackCommand(*model(), track, QStringLiteral("Titles")));
-            }
+            const int track = a.contains("track") ? a.value("track").toInt() : namedVideoTrack(QStringLiteral("Titles"));
             if (track < 0 || track >= trackCount() || model()->trackList().at(track).type != VideoTrackType)
                 return err(QStringLiteral("Titles go on a video track."));
             const int frame = qMax(0, toFrames(a.value("at_seconds").toDouble()));
-            MAIN.undoStack()->push(new Timeline::OverwriteCommand(*model(), track, frame, MLT.XML(&p), false));
+            MAIN.undoStack()->push(new Timeline::OverwriteCommand(*model(), track, frame, xml, false));
             const int clip = clipIndexAt(track, frame);
             return QJsonObject{{"ok", true}, {"track", track}, {"clip", clip}, {"targets", QJsonArray{clipTarget(track, clip)}}};
         });
