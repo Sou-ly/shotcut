@@ -26,6 +26,7 @@
 #include "oneshot/gateway/activitybus.h"
 #include "oneshot/gateway/toolgateway.h"
 #include "oneshot/ui/theme.h"
+#include "oneshot/ui/thumbnails.h"
 #include "qmltypes/qmlutilities.h"
 
 #include <QCryptographicHash>
@@ -51,15 +52,6 @@ const QStringList kMediaSuffixes{"mp4", "mov", "m4v", "mkv", "webm", "avi", "mxf
                                  "wav", "mp3", "aac", "m4a", "flac", "ogg", "opus",
                                  "png", "jpg", "jpeg", "webp", "gif", "tif", "tiff", "bmp"};
 
-QString kindOf(const QString &path)
-{
-    const QString s = QFileInfo(path).suffix().toLower();
-    if (QStringList{"wav", "mp3", "aac", "m4a", "flac", "ogg", "opus"}.contains(s))
-        return QStringLiteral("audio");
-    if (QStringList{"png", "jpg", "jpeg", "webp", "gif", "tif", "tiff", "bmp"}.contains(s))
-        return QStringLiteral("image");
-    return QStringLiteral("video");
-}
 
 QString clock(double seconds)
 {
@@ -146,7 +138,7 @@ double MediaDock::durationOf(const QString &path)
     if (m_durations.contains(path))
         return m_durations.value(path);
     double seconds = 0;
-    if (kindOf(path) != QLatin1String("image")) {
+    if (mediaKind(path) != QLatin1String("image")) {
         Mlt::Producer p(MLT.profile(), path.toUtf8().constData());
         if (p.is_valid())
             seconds = p.get_length() / qMax(1.0, MLT.profile().fps());
@@ -156,35 +148,9 @@ double MediaDock::durationOf(const QString &path)
 }
 
 // A small frame from each file, cached on disk (QML loads it like any image).
-QString MediaDock::thumbnailFor(const QString &path)
-{
-    const QString kind = kindOf(path);
-    if (kind == QLatin1String("audio"))
-        return QString();
-    const QFileInfo fi(path);
-    const QByteArray key = QCryptographicHash::hash((path + fi.lastModified().toString(Qt::ISODate)).toUtf8(),
-                                                    QCryptographicHash::Sha1).toHex();
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/oneshot-thumbs";
-    const QString out = dir + "/" + QString::fromLatin1(key) + ".png";
-    if (!QFileInfo::exists(out)) {
-        QDir().mkpath(dir);
-        QImage image;
-        if (kind == QLatin1String("image")) {
-            image = QImage(path).scaled(160, 90, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
-        } else {
-            Mlt::Producer p(MLT.profile(), path.toUtf8().constData());
-            if (p.is_valid())
-                image = MLT.image(p, qMin(p.get_length() - 1, int(MLT.profile().fps())), 160, 90);
-        }
-        if (image.isNull() || !image.save(out))
-            return QString();
-    }
-    return QUrl::fromLocalFile(out).toString();
-}
-
 QVariantMap MediaDock::item(const QString &path, const QString &note, bool ai)
 {
-    const QString kind = kindOf(path);
+    const QString kind = mediaKind(path);
     const double seconds = durationOf(path);
     QString detail = kind == QLatin1String("image") ? tr("still") : clock(seconds);
     if (!note.isEmpty())
@@ -195,7 +161,7 @@ QVariantMap MediaDock::item(const QString &path, const QString &note, bool ai)
                        {"kind", kind},
                        {"detail", detail},
                        {"seconds", seconds},
-                       {"thumb", thumbnailFor(path)},
+                       {"thumb", thumbnailUrl(path)},
                        {"ai", ai}};
 }
 

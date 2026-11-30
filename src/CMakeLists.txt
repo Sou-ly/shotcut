@@ -36,6 +36,7 @@ add_executable(shotcut WIN32 MACOSX_BUNDLE
   oneshot/ui/inlineedit.cpp oneshot/ui/inlineedit.h
   oneshot/ui/mediadock.cpp oneshot/ui/mediadock.h
   oneshot/ui/theme.cpp oneshot/ui/theme.h
+  oneshot/ui/thumbnails.cpp oneshot/ui/thumbnails.h
   oneshot/ui/topbar.cpp oneshot/ui/topbar.h
   oneshot/ui/workspace.cpp oneshot/ui/workspace.h
   controllers/addonqmlgenerator.cpp controllers/addonqmlgenerator.h
