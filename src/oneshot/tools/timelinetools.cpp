@@ -30,6 +30,7 @@
 #include "player.h"
 
 #include <QFileInfo>
+#include <QFont>
 #include <QJsonArray>
 #include <QUndoStack>
 
@@ -514,6 +515,122 @@ void registerTimelineTools(ToolGateway &gateway)
                                {"track", toTrack},
                                {"clip", newClip},
                                {"targets", QJsonArray{clipTarget(toTrack, newClip)}}};
+        });
+
+    add("fade_in",
+        "Fade a clip in from black (video) or silence (audio) over some seconds. 0 removes the fade.",
+        schema({{"track", integer("Track index.")}, {"clip", integer("Clip index.")}, {"seconds", num("Fade length.")}},
+               {"track", "clip", "seconds"}),
+        true,
+        [](const QJsonObject &a) {
+            const int track = a.value("track").toInt(), clip = a.value("clip").toInt();
+            const QString problem = checkClip(track, clip);
+            if (!problem.isEmpty())
+                return err(problem);
+            MAIN.undoStack()->push(new Timeline::FadeInCommand(*model(), track, clip, qMax(0, toFrames(a.value("seconds").toDouble()))));
+            return QJsonObject{{"ok", true}, {"targets", QJsonArray{clipTarget(track, clip)}}};
+        });
+
+    add("fade_out",
+        "Fade a clip out to black (video) or silence (audio) over some seconds. 0 removes the fade.",
+        schema({{"track", integer("Track index.")}, {"clip", integer("Clip index.")}, {"seconds", num("Fade length.")}},
+               {"track", "clip", "seconds"}),
+        true,
+        [](const QJsonObject &a) {
+            const int track = a.value("track").toInt(), clip = a.value("clip").toInt();
+            const QString problem = checkClip(track, clip);
+            if (!problem.isEmpty())
+                return err(problem);
+            MAIN.undoStack()->push(new Timeline::FadeOutCommand(*model(), track, clip, qMax(0, toFrames(a.value("seconds").toDouble()))));
+            return QJsonObject{{"ok", true}, {"targets", QJsonArray{clipTarget(track, clip)}}};
+        });
+
+    add("set_volume",
+        "Set a clip's audio level in dB (0 = unchanged, -6 = about half as loud, +6 louder).",
+        schema({{"track", integer("Track index.")}, {"clip", integer("Clip index.")}, {"db", num("Level in dB, -70 to +24.")}},
+               {"track", "clip", "db"}),
+        true,
+        [](const QJsonObject &a) {
+            const int track = a.value("track").toInt(), clip = a.value("clip").toInt();
+            const QString problem = checkClip(track, clip);
+            if (!problem.isEmpty())
+                return err(problem);
+            if (!timeline()->changeGain(track, clip, qBound(-70.0, a.value("db").toDouble(), 24.0)))
+                return err(QStringLiteral("This clip's volume is keyframed; change it in the Filters panel."));
+            return QJsonObject{{"ok", true}, {"targets", QJsonArray{clipTarget(track, clip)}}};
+        });
+
+    add("add_title",
+        "Put text on screen: a title or caption layer at a time, on the Titles track (made if "
+        "missing) or a given video track.",
+        schema({{"text", str("The words to show.")},
+                {"at_seconds", num("When it appears.")},
+                {"duration_seconds", num("How long it stays. Default 3.")},
+                {"position", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"top", "middle", "bottom"}}}},
+                {"track", integer("Video track index. Optional.")}},
+               {"text", "at_seconds"}),
+        true,
+        [](const QJsonObject &a) {
+            const QString text = a.value("text").toString();
+            if (text.trimmed().isEmpty())
+                return err(QStringLiteral("Give the text to show."));
+            Mlt::Filter filter(MLT.profile(), "dynamictext");
+            if (!filter.is_valid())
+                return err(QStringLiteral("Text isn't available in this build (no dynamictext filter)."));
+            const int frames = qMax(1, toFrames(a.value("duration_seconds").toDouble(3.0)));
+            Mlt::Producer p(MLT.profile(), "color:");
+            p.set("resource", "#00000000");
+            p.set("mlt_image_format", "rgba");
+            p.set("length", frames);
+            p.set_in_and_out(0, frames - 1);
+            p.set("shotcut:caption", text.left(40).toUtf8().constData());
+            // Same look as Shotcut's Text producer: bold white with a dark outline.
+            const int w = MLT.profile().width(), h = MLT.profile().height();
+            const QString pos = a.value("position").toString("bottom");
+            filter.set("shotcut:filter", "dynamicText");
+            filter.set("argument", text.toUtf8().constData());
+            filter.set("family", "Helvetica");
+            filter.set("weight", int(QFont::Bold));
+            filter.set("outline", 3);
+            filter.set("fgcolour", "#ffffffff");
+            filter.set("bgcolour", "#00000000");
+            filter.set("olcolour", "#aa000000");
+            filter.set("style", "normal");
+            filter.set("size", qMax(12, h / 14));
+            filter.set("halign", "center");
+            filter.set("valign", pos == QLatin1String("middle") ? "middle" : "top");
+            const QString geometry = pos == QLatin1String("top")      ? QStringLiteral("0 %1 %2 %3 1").arg(h / 20).arg(w).arg(h / 4)
+                                     : pos == QLatin1String("middle") ? QStringLiteral("0 0 %1 %2 1").arg(w).arg(h)
+                                                                      : QStringLiteral("0 %1 %2 %3 1").arg(qRound(0.75 * h)).arg(w).arg(h / 4);
+            filter.set("geometry", geometry.toUtf8().constData());
+            p.attach(filter);
+
+            int track = a.contains("track") ? a.value("track").toInt() : -1;
+            model()->createIfNeeded();
+            if (track < 0) {
+                for (int i = 0; i < trackCount(); ++i) {
+                    if (model()->getTrackName(i) == QLatin1String("Titles"))
+                        track = i;
+                }
+            }
+            if (track < 0) {
+                MAIN.undoStack()->push(new Timeline::AddTrackCommand(*model(), true));
+                // The new video track has the highest number.
+                int best = -1;
+                for (int i = 0; i < trackCount(); ++i) {
+                    const auto &t = model()->trackList().at(i);
+                    if (t.type == VideoTrackType && (best < 0 || t.number > model()->trackList().at(best).number))
+                        best = i;
+                }
+                track = best;
+                MAIN.undoStack()->push(new Timeline::NameTrackCommand(*model(), track, QStringLiteral("Titles")));
+            }
+            if (track < 0 || track >= trackCount() || model()->trackList().at(track).type != VideoTrackType)
+                return err(QStringLiteral("Titles go on a video track."));
+            const int frame = qMax(0, toFrames(a.value("at_seconds").toDouble()));
+            MAIN.undoStack()->push(new Timeline::OverwriteCommand(*model(), track, frame, MLT.XML(&p), false));
+            const int clip = clipIndexAt(track, frame);
+            return QJsonObject{{"ok", true}, {"track", track}, {"clip", clip}, {"targets", QJsonArray{clipTarget(track, clip)}}};
         });
 
     add("add_marker",

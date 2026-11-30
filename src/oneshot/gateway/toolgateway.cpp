@@ -73,6 +73,12 @@ QString describe(const QString &tool, const QJsonObject &a)
         return QStringLiteral("move %1 to %2").arg(clip, secs(a.value("to_seconds")));
     if (tool == QLatin1String("add_marker"))
         return QStringLiteral("marker “%1” at %2").arg(a.value("text").toString(), secs(a.value("at_seconds")));
+    if (tool == QLatin1String("fade_in") || tool == QLatin1String("fade_out"))
+        return QStringLiteral("%1 %2 %3").arg(tool == QLatin1String("fade_in") ? "fade in" : "fade out", clip, secs(a.value("seconds")));
+    if (tool == QLatin1String("set_volume"))
+        return QStringLiteral("volume %1 %2 dB").arg(clip).arg(a.value("db").toDouble());
+    if (tool == QLatin1String("add_title"))
+        return QStringLiteral("title “%1” at %2").arg(a.value("text").toString().left(40), secs(a.value("at_seconds")));
     if (tool == QLatin1String("generate_media"))
         return QStringLiteral("generate %1 · “%2”").arg(a.value("kind").toString(), a.value("prompt").toString().left(40));
 
