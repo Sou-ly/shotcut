@@ -35,10 +35,6 @@ Rectangle {
         return -1;
     }
 
-    // External agent setup stays open until the agent starts working, then folds to one line.
-    property bool setupOpen: false
-    readonly property bool externalActive: agent.activity.length > 0 || agent.plan.length > 0
-
     color: t.panel
 
     component Mono: Text {
@@ -78,65 +74,6 @@ Rectangle {
             font: pill.font
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
-        }
-    }
-
-    // A copyable snippet (setup commands).
-    component CodeBox: Rectangle {
-        id: codeBox
-
-        property string code
-
-        Layout.fillWidth: true
-        implicitHeight: codeText.implicitHeight + 16
-        radius: 6
-        color: root.t.bg
-        border.color: root.t.line
-
-        Text {
-            id: codeText
-
-            x: 8
-            y: 8
-            width: codeBox.width - 60
-            text: codeBox.code
-            color: root.t.text
-            font.family: root.t.mono
-            font.pixelSize: 11
-            wrapMode: Text.WrapAnywhere
-        }
-
-        Text {
-            id: copyLabel
-
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 8
-            text: qsTr('Copy')
-            color: copyMouse.containsMouse ? root.t.text : root.t.muted
-            font.family: root.t.font
-            font.pixelSize: 11
-
-            MouseArea {
-                id: copyMouse
-
-                anchors.fill: parent
-                anchors.margins: -4
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: {
-                    agent.copyText(codeBox.code);
-                    copyLabel.text = qsTr('Copied');
-                    copyReset.restart();
-                }
-            }
-
-            Timer {
-                id: copyReset
-
-                interval: 1500
-                onTriggered: copyLabel.text = qsTr('Copy')
-            }
         }
     }
 
@@ -209,7 +146,7 @@ Rectangle {
                 spacing: 8
 
                 Text {
-                    text: agent.backend === 'external' ? qsTr('External agent') : (agent.title || qsTr('New chat'))
+                    text: agent.title || qsTr('New chat')
                     color: root.t.text
                     font.family: root.t.font
                     font.pixelSize: 13
@@ -274,21 +211,20 @@ Rectangle {
                         MenuSeparator {}
 
                         MenuItem {
+                            visible: agent.claudeCodeAvailable
+                            height: visible ? implicitHeight : 0
                             text: (agent.backend === 'cloud' ? '✓  ' : '     ') + qsTr('Agent: Oneshot Cloud')
                             enabled: !agent.busy
                             onTriggered: agent.setBackend('cloud')
                         }
 
                         MenuItem {
-                            text: (agent.backend === 'local' ? '✓  ' : '     ') + qsTr('Agent: local model…')
+                            // Development only: the developer's own Claude Code subscription.
+                            visible: agent.claudeCodeAvailable
+                            height: visible ? implicitHeight : 0
+                            text: (agent.backend === 'claude-code' ? '✓  ' : '     ') + qsTr('Agent: Claude Code · your subscription (dev)')
                             enabled: !agent.busy
-                            onTriggered: localPopup.open()
-                        }
-
-                        MenuItem {
-                            text: (agent.backend === 'external' ? '✓  ' : '     ') + qsTr('Agent: Claude Code or other MCP agent')
-                            enabled: !agent.busy
-                            onTriggered: agent.setBackend('external')
+                            onTriggered: agent.setBackend('claude-code')
                         }
 
                         MenuSeparator {}
@@ -370,7 +306,7 @@ Rectangle {
         Flickable {
             id: flick
 
-            visible: agent.canChat || agent.backend === 'external'
+            visible: agent.canChat
             Layout.fillWidth: true
             Layout.fillHeight: true
             clip: true
@@ -390,90 +326,11 @@ Rectangle {
                 width: flick.width - 28
                 spacing: 14
 
-                // External agent: how to connect, then its plan and activity show below.
-                ColumnLayout {
-                    visible: agent.backend === 'external'
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    RowLayout {
-                        Layout.fillWidth: true
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: root.externalActive ? qsTr('● External agent connected') : qsTr('An external agent drives the editor')
-                            color: root.externalActive ? root.t.good : root.t.text
-                            font.family: root.t.font
-                            font.pixelSize: root.externalActive ? 12 : 14
-                            font.weight: root.externalActive ? Font.Medium : Font.DemiBold
-                        }
-
-                        Text {
-                            visible: root.externalActive
-                            text: root.setupOpen ? qsTr('Hide setup') : qsTr('Setup')
-                            color: setupMouse.containsMouse ? root.t.text : root.t.muted
-                            font.family: root.t.font
-                            font.pixelSize: 11
-
-                            MouseArea {
-                                id: setupMouse
-
-                                anchors.fill: parent
-                                anchors.margins: -4
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.setupOpen = !root.setupOpen
-                            }
-                        }
-                    }
-
-                    Text {
-                        visible: !root.externalActive || root.setupOpen
-                        Layout.fillWidth: true
-                        text: qsTr('Claude Code, Cursor or any MCP client edits the timeline through the same tools, and you see its plan and every change here. Your Oneshot plan is only used when it generates media.')
-                        color: root.t.muted
-                        font.family: root.t.font
-                        font.pixelSize: 12
-                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                    }
-
-                    SectionLabel {
-                        visible: !root.externalActive || root.setupOpen
-                        text: qsTr('Claude Code')
-                        Layout.topMargin: 4
-                    }
-
-                    CodeBox {
-                        visible: !root.externalActive || root.setupOpen
-                        code: agent.claudeCommand
-                    }
-
-                    SectionLabel {
-                        visible: !root.externalActive || root.setupOpen
-                        text: qsTr('Cursor and other MCP clients')
-                    }
-
-                    CodeBox {
-                        visible: !root.externalActive || root.setupOpen
-                        code: agent.mcpJson
-                    }
-
-                    Text {
-                        Layout.fillWidth: true
-                        visible: !agent.signedIn
-                        text: qsTr('Sign in to Oneshot (⋯ menu) so the agent can generate media.')
-                        color: root.t.accentText
-                        font.family: root.t.font
-                        font.pixelSize: 12
-                        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-                    }
-                }
-
                 Text {
-                    visible: agent.messages.length === 0 && agent.backend !== 'external'
+                    visible: agent.messages.length === 0
                     Layout.fillWidth: true
-                    text: agent.backend === 'local'
-                          ? qsTr('Using your local model at %1. Media generation still goes through Oneshot Cloud.').arg(agent.localUrl)
+                    text: agent.backend === 'claude-code'
+                          ? qsTr('Development: your own Claude Code (claude.ai subscription) drives the editor through the Oneshot tools. Users get Oneshot Cloud.')
                           : qsTr('Describe an edit, ask about the project, or have it generate media. Selected clips are included automatically.')
                     color: root.t.muted
                     font.family: root.t.font
@@ -828,103 +685,6 @@ Rectangle {
                             ToolTip.visible: sendMouse.containsMouse
                             ToolTip.text: agent.busy ? qsTr('Stop') : qsTr('Send (↵)')
                         }
-                    }
-                }
-            }
-        }
-    }
-
-    // ---------------------------------------------------------------------- local model popup
-    Popup {
-        id: localPopup
-
-        anchors.centerIn: parent
-        width: Math.min(root.width - 32, 380)
-        modal: true
-        padding: 16
-        background: Rectangle {
-            radius: 10
-            color: root.t.raised
-            border.color: root.t.line2
-        }
-        onOpened: {
-            localUrlField.text = agent.localUrl;
-            localModelField.text = agent.localModel;
-        }
-
-        ColumnLayout {
-            anchors.fill: parent
-            spacing: 8
-
-            Text {
-                text: qsTr('Local model')
-                color: root.t.text
-                font.family: root.t.font
-                font.pixelSize: 14
-                font.weight: Font.DemiBold
-            }
-
-            Text {
-                Layout.fillWidth: true
-                text: qsTr('Any OpenAI-compatible server: Ollama, LM Studio, llama.cpp. The model should support tool calls (e.g. qwen3, llama3.1).')
-                color: root.t.muted
-                font.family: root.t.font
-                font.pixelSize: 12
-                wrapMode: Text.WrapAtWordBoundaryOrAnywhere
-            }
-
-            Mono { text: qsTr('Server URL') }
-            TextField {
-                id: localUrlField
-
-                Layout.fillWidth: true
-                color: root.t.text
-                font.family: root.t.mono
-                font.pixelSize: 12
-                background: Rectangle { radius: 6; color: root.t.bg; border.color: root.t.line2 }
-            }
-
-            Mono { text: qsTr('Model') }
-            TextField {
-                id: localModelField
-
-                Layout.fillWidth: true
-                color: root.t.text
-                font.family: root.t.mono
-                font.pixelSize: 12
-                background: Rectangle { radius: 6; color: root.t.bg; border.color: root.t.line2 }
-            }
-
-            Mono { text: qsTr('API key (optional)') }
-            TextField {
-                id: localKeyField
-
-                Layout.fillWidth: true
-                echoMode: TextInput.Password
-                color: root.t.text
-                font.family: root.t.mono
-                font.pixelSize: 12
-                background: Rectangle { radius: 6; color: root.t.bg; border.color: root.t.line2 }
-            }
-
-            RowLayout {
-                Layout.alignment: Qt.AlignRight
-                Layout.topMargin: 4
-
-                Pill {
-                    text: qsTr('Cancel')
-                    fill: 'transparent'
-                    ink: root.t.muted
-                    onClicked: localPopup.close()
-                }
-
-                Pill {
-                    text: qsTr('Use this model')
-                    fill: root.t.raised
-                    ink: root.t.text
-                    onClicked: {
-                        agent.setLocal(localUrlField.text, localModelField.text, localKeyField.text);
-                        localPopup.close();
                     }
                 }
             }

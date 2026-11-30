@@ -90,7 +90,8 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
             def.name = QStringLiteral("oneshot_") + name;
             def.handler = [name](const QJsonObject &arguments) {
                 auto &g = ToolGateway::instance();
-                const QString actor = QObject::tr("External agent");
+                // Inside a turn (e.g. the dev Claude Code agent), calls carry that turn's name.
+                const QString actor = g.inTurn() ? g.turnActor() : QObject::tr("External agent");
                 // A burst of edits from an external agent is one turn: one undo step,
                 // reviewable like the built-in agent's, and refused in Ask mode.
                 if (g.isWriteTool(name))

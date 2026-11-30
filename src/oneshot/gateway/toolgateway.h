@@ -71,6 +71,7 @@ public:
     void beginTurn(const QString &turnId, const QString &actor, Policy policy, const QString &title);
     void endTurn();
     bool inTurn() const { return !m_turnId.isEmpty(); }
+    QString turnActor() const { return m_turnActor; }
     Policy policy() const { return m_policy; }
 
     // External agents (over MCP) get turns too: the first write opens one and it closes

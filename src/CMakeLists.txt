@@ -26,6 +26,7 @@ add_executable(shotcut WIN32 MACOSX_BUNDLE
   mcp/toolregistry.cpp mcp/toolregistry.h
   oneshot/oneshot.cpp oneshot/oneshot.h
   oneshot/agent/agentdock.cpp oneshot/agent/agentdock.h
+  oneshot/agent/claudecoderunner.cpp oneshot/agent/claudecoderunner.h
   oneshot/cloud/oneshotapi.cpp oneshot/cloud/oneshotapi.h
   oneshot/gateway/activitybus.cpp oneshot/gateway/activitybus.h
   oneshot/gateway/presence.cpp oneshot/gateway/presence.h
