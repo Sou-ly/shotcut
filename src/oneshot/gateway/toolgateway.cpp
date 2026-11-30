@@ -31,6 +31,8 @@ namespace Oneshot {
 QJsonArray targetsFromArguments(const QJsonObject &a)
 {
     QJsonArray targets;
+    if (a.contains("shot"))
+        targets.append(QJsonObject{{"kind", "shot"}, {"shot", a.value("shot")}});
     if (a.contains("track") && a.contains("clip")) {
         targets.append(QJsonObject{{"kind", "clip"}, {"track", a.value("track")}, {"clip", a.value("clip")}});
     } else if (a.contains("track")) {
@@ -73,6 +75,19 @@ QString describe(const QString &tool, const QJsonObject &a)
         return QStringLiteral("move %1 to %2").arg(clip, secs(a.value("to_seconds")));
     if (tool == QLatin1String("add_marker"))
         return QStringLiteral("marker “%1” at %2").arg(a.value("text").toString(), secs(a.value("at_seconds")));
+    const QString shot = a.value("shot").toString();
+    if (tool == QLatin1String("create_storyboard"))
+        return QStringLiteral("storyboard of %1 shots").arg(a.value("shots").toArray().size());
+    if (tool == QLatin1String("update_shot"))
+        return QStringLiteral("update %1").arg(shot);
+    if (tool == QLatin1String("generate_keyframe"))
+        return QStringLiteral("%1 keyframe for %2").arg(a.value("which").toString("start"), shot);
+    if (tool == QLatin1String("set_reference"))
+        return QStringLiteral("reference for %1 · %2").arg(shot, a.value("path").toString().section('/', -1));
+    if (tool == QLatin1String("generate_shot"))
+        return QStringLiteral("%1 %2").arg(a.value("quality").toString("draft"), shot);
+    if (tool == QLatin1String("choose_take"))
+        return QStringLiteral("take %1 for %2").arg(a.value("take").toInt()).arg(shot);
     if (tool == QLatin1String("fade_in") || tool == QLatin1String("fade_out"))
         return QStringLiteral("%1 %2 %3").arg(tool == QLatin1String("fade_in") ? "fade in" : "fade out", clip, secs(a.value("seconds")));
     if (tool == QLatin1String("set_volume"))

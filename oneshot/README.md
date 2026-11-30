@@ -27,6 +27,21 @@ The limit is enforced by the Tool Gateway, not just the prompt: a ⌘K turn carr
 
 Tools ⌘K uses most: trim, split, `fade_in`/`fade_out`, `set_volume`, `add_title`, and `generate_media` placed inside the selection.
 
+## Storyboard-first animation
+
+Generated animation goes cheapest first, like a studio pipeline: **shot list → keyframes → (optional) reference video → draft takes → final of the chosen take**. The agent suggests this path for anything longer than about 10 seconds or with several shots; it isn't forced, and the spend approval is the only hard rule.
+
+| Tool | Does | Cost |
+|---|---|---|
+| `create_storyboard` | Plans shots (title, prompt, duration); each becomes a title card on the **Storyboard** track | free |
+| `update_shot` | Retitle, reprompt or retime; later shots move along | free |
+| `generate_keyframe` | First (`start`) or last (`end`) frame as a still; the first frame replaces the card, giving an animatic | cents |
+| `set_reference` | Attach a baseline video (Blender render, phone clip) as the shot's `motion_reference` | free |
+| `generate_shot` | Video from the keyframes and reference; `draft` (about ¼ cost) or `final`; each run is a take | the expensive one |
+| `choose_take` | Pick which take shows | free |
+
+The storyboard is saved in `<project>/.oneshot/storyboard.json`. Each shot's clip carries an `oneshot:shot` property, so it is found again after undo or reload, and the timeline layout of a storyboard change is one undo step. Storyboard data itself (prompts, takes) is not on the undo stack. Code: `src/oneshot/storyboard/`.
+
 ## Spend approval
 
 Every tool that generates media asks the spend gate (`src/oneshot/gateway/spendgate`) first, whoever is driving: the agent panel, ⌘K, Claude Code or an MCP client. The gate gets a quote from `POST /v1/generations/estimate` and then:
@@ -62,6 +77,8 @@ cloud/
 agent/
   agentdock           the agent loop; registers generate_media and update_plan. UI: qml/views/oneshot/agent.qml
   claudecoderunner    dev only: runs the developer's Claude Code as the agent
+storyboard/
+  storyboard          shots, .oneshot/storyboard.json, the Storyboard track, the six storyboard tools
 ui/
   theme               the mockup's colours and fonts as one palette for the whole app
   topbar              logo, project, Ask/Review/Oneshot, 5-hour usage meter, Export

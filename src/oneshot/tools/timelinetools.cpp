@@ -165,7 +165,7 @@ int ensureTrack(int requested, bool audio)
 
 // After an agent edit the player should show the timeline (Shotcut only does this in its own
 // UI paths). With nothing open, load the multitrack the way MainWindow::seekTimeline does.
-void showTimelineInPlayer()
+void showTimelineInPlayerImpl()
 {
     auto *multitrack = MAIN.multitrack();
     if (!multitrack || !multitrack->is_valid())
@@ -321,6 +321,12 @@ Scope selectionScope()
     return scope;
 }
 
+void refreshTimelineView()
+{
+    showTimelineInPlayerImpl();
+    QMetaObject::invokeMethod(timeline(), "zoomToFit");
+}
+
 void selectClip(int track, int clip)
 {
     timeline()->setSelection(QList<QPoint>{QPoint(clip, track)});
@@ -397,7 +403,8 @@ bool withinScope(const QString &tool, const QJsonObject &a, const Scope &s, QStr
             return true;
         return fail(QStringLiteral("only shot %1 is selected.").arg(s.shot));
     }
-    if (tool.endsWith(QLatin1String("_shot")) || tool == QLatin1String("generate_keyframe") || tool == QLatin1String("create_storyboard"))
+    if (tool.endsWith(QLatin1String("_shot")) || tool == QLatin1String("generate_keyframe") || tool == QLatin1String("create_storyboard")
+        || tool == QLatin1String("set_reference") || tool == QLatin1String("choose_take"))
         return fail(QStringLiteral("storyboard changes need a shot selected, not timeline clips."));
     constexpr double eps = 0.02;
     const bool ranged = s.start >= 0;
@@ -514,7 +521,7 @@ void registerTimelineTools(ToolGateway &gateway)
                 auto pl = playlist(track);
                 clip = pl ? pl->count() - 1 : -1;
             }
-            showTimelineInPlayer();
+            showTimelineInPlayerImpl();
             // Read the real position back; a new timeline's placeholder blank can shift it.
             auto pl = playlist(track);
             const int start = (pl && clip >= 0) ? pl->clip_start(clip) : 0;

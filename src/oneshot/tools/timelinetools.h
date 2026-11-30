@@ -55,6 +55,10 @@ QString textCardXml(const QString &text, double seconds, const QString &position
 // Index of the video track called `name`, created (undoably) when missing.
 int namedVideoTrack(const QString &name);
 
+// After edits made outside the tools (e.g. the storyboard): show the timeline in the player and
+// zoom it to fit.
+void refreshTimelineView();
+
 // Dev/test helper: select clip `clip` on track `track`.
 void selectClip(int track, int clip);
 

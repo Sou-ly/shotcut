@@ -22,6 +22,7 @@
 #include "settings.h"
 #include "oneshot/agent/agentdock.h"
 #include "oneshot/gateway/toolgateway.h"
+#include "oneshot/storyboard/storyboard.h"
 #include "oneshot/tools/timelinetools.h"
 #include "oneshot/ui/inlineedit.h"
 #include "oneshot/ui/mediadock.h"
@@ -82,6 +83,7 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     auto &gateway = ToolGateway::instance();
     registerTimelineTools(gateway);
     AgentDock::registerAgentTools();
+    Storyboard::instance().registerTools(gateway);
     applyTheme();
 
     // External agents (Claude Code, Cursor, ...) get the same tools over MCP, routed through
