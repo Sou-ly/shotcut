@@ -19,6 +19,14 @@ The design docs, research, decisions, API spec and handoff notes live in the ser
 
 The Oneshot window follows the mockup (`docs/design/mockups/main.html` in oneshot-cloud): a top bar (project, Ask/Review/Oneshot, 5-hour usage, Export), Media on the left (Media / References / Generated), the player in the centre, the agent on the right (conversation, Plan, Activity, review bar, composer with selection chips), and the timeline across the bottom. Shotcut's other panels and its toolbar are hidden but still in the View menu; **View → Oneshot Layout** (Ctrl+Alt+0) puts the layout back. Colours and fonts come from one place, `src/oneshot/ui/theme.h`.
 
+## ⌘K: edit the selection
+
+Select clips (or nothing, for the current track) and press **⌘K** (Ctrl+K). A small box opens over the timeline with the scope (`V1 · clipB.mp4 · 0:06–0:10`). Type what to change; the fast `oneshot/inline` model (or the dev Claude Code agent) edits only that. The change is live and pending: **⌘↵** keeps it, **Esc** undoes it. Each ⌘K is its own short conversation, separate from the panel's chat.
+
+The limit is enforced by the Tool Gateway, not just the prompt: a ⌘K turn carries a scope (selected tracks and time range, or a storyboard shot), and writes outside it are refused with a message the model relays ("clip 0 isn't in the selected range"). Reading the project stays unlimited. Ripple edits that would move clips after the selection are refused too, so the model asks instead.
+
+Tools ⌘K uses most: trim, split, `fade_in`/`fade_out`, `set_volume`, `add_title`, and `generate_media` placed inside the selection.
+
 ## Spend approval
 
 Every tool that generates media asks the spend gate (`src/oneshot/gateway/spendgate`) first, whoever is driving: the agent panel, ⌘K, Claude Code or an MCP client. The gate gets a quote from `POST /v1/generations/estimate` and then:
@@ -58,6 +66,7 @@ ui/
   theme               the mockup's colours and fonts as one palette for the whole app
   topbar              logo, project, Ask/Review/Oneshot, 5-hour usage meter, Export
   mediadock           Media / References / Generated. UI: qml/views/oneshot/media.qml
+  inlineedit          the ⌘K box. UI: qml/views/oneshot/inline.qml
   workspace           the fixed Oneshot layout; hides the rest of Shotcut's panels
 ```
 
@@ -102,7 +111,8 @@ For a real model locally, start the server with `LOCAL_LLM_URL=http://localhost:
 | `ONESHOT_API_URL` | Server URL. Also settable in the panel (Server…). |
 | `ONESHOT_TOKEN` | Skip sign-in, e.g. `dev:me:studio` against the local server. |
 | `ONESHOT_AUTORUN` | Send this prompt once at startup. With `ONESHOT_TOKEN` it gives scripted end-to-end runs; the log shows `[agent]` and `[activity]` lines. |
-| `ONESHOT_SNAPSHOT` | Save the window as a PNG after `ONESHOT_SNAPSHOT_DELAY` ms (default 9000). For checking the UI without screen-recording permission. |
+| `ONESHOT_SNAPSHOT` | Save the window as a PNG after `ONESHOT_SNAPSHOT_DELAY` ms (default 9000), plus `<name>-inline.png` when the ⌘K box is open. For checking the UI without screen-recording permission. |
+| `ONESHOT_INLINE_AUTORUN` | Run one ⌘K edit after `ONESHOT_INLINE_DELAY` ms (default 9000), on the clip in `ONESHOT_INLINE_SELECT=track:clip`. |
 
 The log is `~/Library/Application Support/Meltytech/Shotcut/shotcut-log.txt` (or stdout).
 

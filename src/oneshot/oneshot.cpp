@@ -23,11 +23,13 @@
 #include "oneshot/agent/agentdock.h"
 #include "oneshot/gateway/toolgateway.h"
 #include "oneshot/tools/timelinetools.h"
+#include "oneshot/ui/inlineedit.h"
 #include "oneshot/ui/mediadock.h"
 #include "oneshot/ui/theme.h"
 #include "oneshot/ui/workspace.h"
 
 #include <QAction>
+#include <QCursor>
 #include <QApplication>
 #include <QRandomGenerator>
 #include <QSettings>
@@ -110,7 +112,35 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     // MainWindow restores its saved layout after construction; apply the Oneshot layout
     // once the window is up, and offer it in the View menu to re-apply later.
     QTimer::singleShot(0, dock, [window, dock]() { applyWorkspace(window, dock); });
+    // ⌘K / Ctrl+K: the inline edit box, limited to the selection.
+    auto *inlineEdit = new InlineEdit(dock, window);
+    auto *inlineAction = new QAction(QObject::tr("Edit Selection with AI"), window);
+    inlineAction->setShortcut(QKeySequence(Qt::CTRL | Qt::Key_K));
+    inlineAction->setShortcutContext(Qt::ApplicationShortcut);
+    QObject::connect(inlineAction, &QAction::triggered, window, [window, inlineEdit]() {
+        auto *timelineDock = window->findChild<QDockWidget *>("TimelineDock");
+        QPoint anchor = QCursor::pos();
+        if (timelineDock && !timelineDock->rect().contains(timelineDock->mapFromGlobal(anchor)))
+            anchor = timelineDock->mapToGlobal(QPoint(timelineDock->width() / 2, 0));
+        inlineEdit->open(selectionScope(), anchor);
+    });
+    window->addAction(inlineAction);
+    // ONESHOT_INLINE_AUTORUN="prompt" (+ ONESHOT_INLINE_SELECT="track:clip"): select a clip and
+    // run one ⌘K edit after startup, for scripted tests.
+    const QString inlineAutorun = qEnvironmentVariable("ONESHOT_INLINE_AUTORUN");
+    if (!inlineAutorun.isEmpty()) {
+        QTimer::singleShot(qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") > 0 ? qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") : 9000,
+                           window, [inlineAction, inlineEdit, inlineAutorun]() {
+                               const QStringList sel = qEnvironmentVariable("ONESHOT_INLINE_SELECT").split(':');
+                               if (sel.size() == 2)
+                                   selectClip(sel[0].toInt(), sel[1].toInt());
+                               inlineAction->trigger();
+                               inlineEdit->submit(inlineAutorun);
+                           });
+    }
+
     if (auto *view = window->findChild<QMenu *>("menuView")) {
+        view->insertAction(view->actions().value(0), inlineAction);
         auto *action = new QAction(QObject::tr("Oneshot Layout"), window);
         action->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_0));
         QObject::connect(action, &QAction::triggered, window, [window, dock]() { applyWorkspace(window, dock); });
@@ -122,6 +152,9 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     if (!snapshot.isEmpty()) {
         const int delay = qEnvironmentVariableIntValue("ONESHOT_SNAPSHOT_DELAY");
         QTimer::singleShot(delay > 0 ? delay : 9000, window, [window, snapshot]() {
+            // Floating Oneshot windows (the ⌘K box) are saved next to it as <name>-inline.png.
+            if (auto *box = window->findChild<QWidget *>("OneshotInlineEdit"); box && box->isVisible())
+                box->grab().save(QString(snapshot).replace(".png", "-inline.png"));
             LOG_INFO() << "Oneshot snapshot" << snapshot << window->grab().save(snapshot);
         });
     }

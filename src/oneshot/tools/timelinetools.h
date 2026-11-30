@@ -23,6 +23,7 @@
 namespace Oneshot {
 
 class ToolGateway;
+struct Scope;
 
 // Registers the timeline read and edit tools on the gateway:
 //   read:  project_map, get_focus
@@ -34,6 +35,13 @@ void registerTimelineTools(ToolGateway &gateway);
 
 // The compact project map the agent always gets (see the blueprint's Context Engine).
 QJsonObject projectMap();
+
+// ⌘K scope from the timeline selection: the selected clips' tracks and time span, or the
+// current track when nothing is selected.
+Scope selectionScope();
+
+// Dev/test helper: select clip `clip` on track `track`.
+void selectClip(int track, int clip);
 
 } // namespace Oneshot
 

@@ -181,6 +181,57 @@ void showTimelineInPlayer()
 
 } // namespace
 
+namespace {
+QString clockOf(double seconds)
+{
+    const int s = int(seconds + 0.5);
+    return QStringLiteral("%1:%2").arg(s / 60).arg(s % 60, 2, 10, QChar('0'));
+}
+} // namespace
+
+Scope selectionScope()
+{
+    Scope scope;
+    if (!model()->tractor() || !trackCount()) {
+        scope.label = QObject::tr("Project");
+        return scope;
+    }
+    const auto selection = timeline()->selection();
+    if (selection.isEmpty()) {
+        const int t = qBound(0, timeline()->currentTrack(), trackCount() - 1);
+        scope.tracks = {t};
+        scope.label = QObject::tr("%1 · whole track").arg(model()->getTrackName(t));
+        return scope;
+    }
+    double start = 1e18, end = -1;
+    QStringList names;
+    for (const QPoint &p : selection) {
+        auto info = model()->getClipInfo(p.y(), p.x());
+        if (!info)
+            continue;
+        start = qMin(start, toSeconds(info->start));
+        end = qMax(end, toSeconds(info->start + info->frame_count));
+        if (!scope.tracks.contains(p.y()))
+            scope.tracks << p.y();
+        names << clipName(*info);
+    }
+    std::sort(scope.tracks.begin(), scope.tracks.end());
+    scope.start = start;
+    scope.end = end;
+    QStringList trackNames;
+    for (int t : scope.tracks)
+        trackNames << model()->getTrackName(t);
+    const QString range = QStringLiteral("%1–%2").arg(clockOf(start), clockOf(end));
+    scope.label = selection.size() == 1 ? QStringLiteral("%1 · %2 · %3").arg(trackNames.first(), names.value(0), range)
+                                        : QObject::tr("%1 clips on %2 · %3").arg(selection.size()).arg(trackNames.join(", "), range);
+    return scope;
+}
+
+void selectClip(int track, int clip)
+{
+    timeline()->setSelection(QList<QPoint>{QPoint(clip, track)});
+}
+
 QJsonObject projectMap()
 {
     QJsonObject map;

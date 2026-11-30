@@ -510,7 +510,10 @@ void AgentDock::stop()
         m_provider->cancel();
     if (m_claudeCode)
         m_claudeCode->stop();
-    addMessage("info", tr("Stopped."));
+    if (m_inline)
+        emit inlineFinished(tr("Stopped."), true);
+    else
+        addMessage("info", tr("Stopped."));
     finishTurn();
 }
 
@@ -526,6 +529,13 @@ QString AgentDock::systemPrompt() const
         mode = QStringLiteral("Mode: Review. Your edits apply live and the user accepts or rejects the turn.");
     else
         mode = QStringLiteral("Mode: Oneshot. Your edits apply immediately; do the whole job without asking.");
+    if (m_inline) {
+        mode = QStringLiteral("This is an inline edit (Cmd+K) limited to the user's selection: %1. "
+                              "Change only what is selected, with as few tool calls as needed, then answer in "
+                              "one short sentence. If the request needs changes outside the selection, don't "
+                              "make them: say in one sentence what else would need to change.")
+                   .arg(m_inlineScope);
+    }
     return QString::fromLatin1(kSystemPrompt) + "\n" + mode + "\n\nProject map:\n"
            + QString::fromUtf8(QJsonDocument(projectMap()).toJson(QJsonDocument::Compact));
 }
@@ -545,6 +555,34 @@ void AgentDock::ensureProvider()
     connect(m_provider, &Coproducer::ChatProvider::responseReceived, this, &AgentDock::onResponseReceived);
     connect(m_provider, &Coproducer::ChatProvider::toolCallsRequested, this, &AgentDock::onToolCallsRequested);
     connect(m_provider, &Coproducer::ChatProvider::errorOccurred, this, &AgentDock::onErrorOccurred);
+}
+
+bool AgentDock::runInline(const QString &input, const Scope &scope)
+{
+    const QString text = input.trimmed();
+    if (text.isEmpty() || m_busy)
+        return false;
+    if (!canChat()) {
+        emit inlineFinished(tr("Sign in first (⋯ menu in the agent panel)."), true);
+        return false;
+    }
+    m_inline = true;
+    m_inlineScope = scope.label;
+    m_inlineHistory = {{Coproducer::ChatMessage::User, text}};
+    m_changes = 0;
+    m_stopped = false;
+    m_rounds = 0;
+    m_busy = true;
+    const Policy policy = ToolGateway::instance().mode() == Policy::Ask ? Policy::Ask : Policy::Review;
+    ToolGateway::instance().beginTurn(QStringLiteral("k_%1").arg(++m_turns),
+                                      backend() == QLatin1String("claude-code") ? tr("Claude Code ⌘K") : tr("⌘K"),
+                                      policy, tr("⌘K: %1").arg(text.left(50)), scope);
+    emit changed();
+    if (backend() == QLatin1String("claude-code"))
+        sendToClaudeCode(text);
+    else
+        sendToModel();
+    return true;
 }
 
 void AgentDock::send(const QString &input)
@@ -587,17 +625,27 @@ void AgentDock::sendToClaudeCode(const QString &text)
         m_claudeCode = new ClaudeCodeRunner(this);
         connect(m_claudeCode, &ClaudeCodeRunner::textDelta, this, [this](const QString &t) {
             m_streaming += t;
+            if (m_inline)
+                emit inlineStreaming(m_streaming);
             emit changed();
         });
         connect(m_claudeCode, &ClaudeCodeRunner::finished, this, [this](const QString &result, const QString &session) {
-            m_claudeSession = session;
             m_streaming.clear();
-            addMessage("assistant", result.trimmed().isEmpty() ? tr("Done.") : result.trimmed());
+            const QString reply = result.trimmed().isEmpty() ? tr("Done.") : result.trimmed();
+            if (m_inline) {
+                emit inlineFinished(reply, false);
+            } else {
+                m_claudeSession = session;
+                addMessage("assistant", reply);
+            }
             finishTurn();
         });
         connect(m_claudeCode, &ClaudeCodeRunner::failed, this, [this](const QString &message) {
             m_streaming.clear();
-            addMessage("error", message);
+            if (m_inline)
+                emit inlineFinished(message, true);
+            else
+                addMessage("error", message);
             finishTurn();
         });
     }
@@ -605,21 +653,39 @@ void AgentDock::sendToClaudeCode(const QString &text)
     // edits arrive over MCP and join this turn: one undo step, Review/Ask apply as usual.
     m_claudeCode->start(text,
                         systemPrompt() + QStringLiteral("\nYour tools are the oneshot_* MCP tools; times are in seconds."),
-                        m_claudeSession);
+                        m_inline ? QString() : m_claudeSession);
 }
 
 void AgentDock::sendToModel()
 {
-    ensureProvider();
+    Coproducer::ChatProvider *provider;
+    if (m_inline) {
+        // ⌘K uses the fast "inline" role; the server picks the model.
+        const QString token = OneshotApi::instance().token();
+        if (!m_inlineProvider || m_inlineProviderToken != token) {
+            delete m_inlineProvider;
+            m_inlineProviderToken = token;
+            m_inlineProvider = new Coproducer::OpenAiCompatibleProvider(token, QStringLiteral("oneshot/inline"),
+                                                                        OneshotApi::instance().baseUrl(), this);
+            connect(m_inlineProvider, &Coproducer::ChatProvider::tokenReceived, this, &AgentDock::onTokenReceived);
+            connect(m_inlineProvider, &Coproducer::ChatProvider::responseReceived, this, &AgentDock::onResponseReceived);
+            connect(m_inlineProvider, &Coproducer::ChatProvider::toolCallsRequested, this, &AgentDock::onToolCallsRequested);
+            connect(m_inlineProvider, &Coproducer::ChatProvider::errorOccurred, this, &AgentDock::onErrorOccurred);
+        }
+        provider = m_inlineProvider;
+    } else {
+        ensureProvider();
+        provider = m_provider;
+    }
     QList<Coproducer::ToolDefinition> tools;
-    for (const auto &d : ToolGateway::instance().definitions(ToolGateway::instance().mode() != Policy::Ask))
+    for (const auto &d : ToolGateway::instance().definitions(ToolGateway::instance().policy() != Policy::Ask))
         tools.append({d.name, d.description, d.parameters});
-    m_provider->setTools(tools, m_rounds < kMaxToolRounds);
+    provider->setTools(tools, m_rounds < kMaxToolRounds);
     QList<Coproducer::ChatMessage> payload;
     payload.append({Coproducer::ChatMessage::System, systemPrompt()});
-    payload.append(m_history);
+    payload.append(history());
     m_streaming.clear();
-    m_provider->sendMessage(payload);
+    provider->sendMessage(payload);
 }
 
 void AgentDock::onTokenReceived(const QString &token)
@@ -627,6 +693,8 @@ void AgentDock::onTokenReceived(const QString &token)
     if (m_stopped)
         return;
     m_streaming += token;
+    if (m_inline)
+        emit inlineStreaming(m_streaming);
     emit changed();
 }
 
@@ -637,8 +705,8 @@ void AgentDock::onToolCallsRequested(const QList<Coproducer::ToolCall> &calls, c
     m_streaming.clear();
     Coproducer::ChatMessage msg{Coproducer::ChatMessage::Assistant, content};
     msg.toolCalls = calls;
-    m_history.append(msg);
-    if (!content.trimmed().isEmpty())
+    history().append(msg);
+    if (!content.trimmed().isEmpty() && !m_inline)
         addMessage("assistant", content.trimmed());
     m_queuedCalls = calls;
     ++m_rounds;
@@ -656,7 +724,7 @@ void AgentDock::runNextToolCall()
     const auto call = m_queuedCalls.takeFirst();
     const QJsonObject args = QJsonDocument::fromJson(call.arguments.toUtf8()).object();
     QString error;
-    const QJsonObject result = ToolGateway::instance().call(tr("Oneshot agent"), call.name, args, &error);
+    const QJsonObject result = ToolGateway::instance().call(ToolGateway::instance().turnActor(), call.name, args, &error);
     // Link a generation's activity row to its job, so the row shows progress.
     if (result.contains("job") && !m_activity.isEmpty()) {
         auto row = m_activity.last().toMap();
@@ -670,7 +738,7 @@ void AgentDock::runNextToolCall()
     Coproducer::ChatMessage reply{Coproducer::ChatMessage::Tool,
                                   QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact))};
     reply.toolCallId = call.id;
-    m_history.append(reply);
+    history().append(reply);
     const bool visible = ToolGateway::instance().isWriteTool(call.name) && ToolGateway::instance().mode() != Policy::Ask;
     QTimer::singleShot(visible ? kStepDelayMs : 0, this, &AgentDock::runNextToolCall);
 }
@@ -680,8 +748,11 @@ void AgentDock::onResponseReceived(const QString &text, const Coproducer::Usage 
     if (m_stopped)
         return;
     m_streaming.clear();
-    m_history.append({Coproducer::ChatMessage::Assistant, text});
-    addMessage("assistant", text.trimmed().isEmpty() ? tr("Done.") : text.trimmed());
+    history().append({Coproducer::ChatMessage::Assistant, text});
+    if (m_inline)
+        emit inlineFinished(text.trimmed().isEmpty() ? tr("Done.") : text.trimmed(), false);
+    else
+        addMessage("assistant", text.trimmed().isEmpty() ? tr("Done.") : text.trimmed());
     finishTurn();
 }
 
@@ -690,6 +761,11 @@ void AgentDock::onErrorOccurred(const QString &message)
     if (m_stopped)
         return;
     m_streaming.clear();
+    if (m_inline) {
+        emit inlineFinished(message, true);
+        finishTurn();
+        return;
+    }
     addMessage("error", message);
     // Drop the failed turn from the model's history so the next request is valid.
     while (!m_history.isEmpty() && m_history.last().role != Coproducer::ChatMessage::User)
@@ -705,6 +781,7 @@ void AgentDock::finishTurn()
     m_streaming.clear();
     ToolGateway::instance().endTurn();
     m_busy = false;
+    m_inline = false;
     OneshotApi::instance().fetchUsage();
     emit changed();
 }

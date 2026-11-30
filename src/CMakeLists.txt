@@ -33,6 +33,7 @@ add_executable(shotcut WIN32 MACOSX_BUNDLE
   oneshot/gateway/spendgate.cpp oneshot/gateway/spendgate.h
   oneshot/gateway/toolgateway.cpp oneshot/gateway/toolgateway.h
   oneshot/tools/timelinetools.cpp oneshot/tools/timelinetools.h
+  oneshot/ui/inlineedit.cpp oneshot/ui/inlineedit.h
   oneshot/ui/mediadock.cpp oneshot/ui/mediadock.h
   oneshot/ui/theme.cpp oneshot/ui/theme.h
   oneshot/ui/topbar.cpp oneshot/ui/topbar.h

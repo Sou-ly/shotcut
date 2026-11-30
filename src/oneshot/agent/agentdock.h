@@ -20,6 +20,7 @@
 
 #include "coproducer/chatprovider.h"
 #include "oneshot/gateway/activitybus.h"
+#include "oneshot/gateway/toolgateway.h"
 
 #include <QDockWidget>
 #include <QList>
@@ -103,8 +104,14 @@ public:
     Q_INVOKABLE void setBackend(const QString &backend);
     Q_INVOKABLE void answerSpend(int id, bool approved);
 
+    // ⌘K: one short turn limited to `scope`, with its own fresh conversation (not the panel's).
+    // Review policy (Ask stays Ask). Progress and the reply arrive via the inline* signals.
+    bool runInline(const QString &text, const Scope &scope);
+
 signals:
     void changed();
+    void inlineStreaming(const QString &text);
+    void inlineFinished(const QString &reply, bool isError);
 
 private:
     void onActivity(const Oneshot::ActivityEvent &event);
@@ -117,6 +124,7 @@ private:
     void runNextToolCall();
     void finishTurn();
     void sendToClaudeCode(const QString &text);
+    QList<Coproducer::ChatMessage> &history() { return m_inline ? m_inlineHistory : m_history; }
     void addMessage(const QString &kind, const QString &text);
     QString systemPrompt() const;
     QString whereLabel(const QJsonArray &targets, const QString &actor) const;
@@ -124,6 +132,11 @@ private:
     QQuickWidget *m_qview;
     Coproducer::ChatProvider *m_provider = nullptr;
     QString m_providerToken;
+    Coproducer::ChatProvider *m_inlineProvider = nullptr; // role oneshot/inline (fast model)
+    QString m_inlineProviderToken;
+    bool m_inline = false;
+    QList<Coproducer::ChatMessage> m_inlineHistory;
+    QString m_inlineScope;
     ClaudeCodeRunner *m_claudeCode = nullptr;
     QString m_claudeSession; // Claude Code session id, so turns continue one conversation
     QList<Coproducer::ChatMessage> m_history; // without the system prompt
