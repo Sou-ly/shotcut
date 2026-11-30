@@ -26,6 +26,8 @@
 #include <QSettings>
 #include <QTimer>
 
+#include <memory>
+
 namespace Oneshot {
 
 namespace {
@@ -73,23 +75,26 @@ QString SpendGate::describe(const QJsonObject &quote)
 bool SpendGate::approve(const QString &actor, const QString &summary, const QJsonArray &requests, QString *why)
 {
     // 1. Quote.
-    QJsonObject quote;
-    QString error;
+    // The reply may arrive after a timeout: keep its state in shared storage, not on the stack.
+    struct Wait
     {
-        QEventLoop loop;
+        QJsonObject quote;
+        QString error;
         bool done = false;
-        OneshotApi::instance().estimate(requests, [&](const QJsonObject &q, const QString &e) {
-            quote = q;
-            error = e;
-            done = true;
-            loop.quit();
-        });
-        QTimer::singleShot(kQuoteTimeoutMs, &loop, &QEventLoop::quit);
-        if (!done)
-            loop.exec();
-        if (!done)
-            error = tr("No answer from Oneshot Cloud for the price.");
-    }
+        QEventLoop loop;
+    };
+    auto wait = std::make_shared<Wait>();
+    OneshotApi::instance().estimate(requests, [wait](const QJsonObject &q, const QString &e) {
+        wait->quote = q;
+        wait->error = e;
+        wait->done = true;
+        wait->loop.quit();
+    });
+    QTimer::singleShot(kQuoteTimeoutMs, &wait->loop, &QEventLoop::quit);
+    if (!wait->done)
+        wait->loop.exec();
+    const QJsonObject quote = wait->quote;
+    QString error = wait->done ? wait->error : tr("No answer from Oneshot Cloud for the price.");
     if (!error.isEmpty()) {
         if (why)
             *why = error;
