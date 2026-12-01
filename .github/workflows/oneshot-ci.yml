@@ -1,0 +1,107 @@
+# Oneshot: build the app on macOS and Windows for every push and pull request to the oneshot
+# branch (staging build: talks to the staging server, keeps developer tools).
+# Upstream's check-linux-build.yml covers Linux.
+name: oneshot-ci
+on:
+  push:
+    branches: [oneshot]
+  pull_request:
+    branches: [oneshot]
+  workflow_call:
+    inputs:
+      env:
+        type: string
+        default: staging
+      package:
+        type: boolean
+        default: false
+  workflow_dispatch:
+    inputs:
+      env:
+        type: choice
+        options: [staging, prod]
+        default: staging
+      package:
+        description: Also make the .dmg / .zip (download them from the run)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    env:
+      ONESHOT_BUILD_ENV: ${{ inputs.env || 'staging' }}
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencies (Homebrew)
+        run: brew install qt mlt fftw ffmpeg frei0r ninja pkgconf
+      - name: Build
+        run: |
+          export HOMEBREW_PREFIX=$(brew --prefix)
+          cmake --preset "oneshot-$ONESHOT_BUILD_ENV"
+          cmake --build --preset "oneshot-$ONESHOT_BUILD_ENV"
+      - name: Package
+        if: inputs.package
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -n "$MACOS_CERTIFICATE_P12" ]; then
+            # Import the Developer ID certificate into a throwaway keychain.
+            KC=$RUNNER_TEMP/sign.keychain-db; PW=$(uuidgen)
+            echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security create-keychain -p "$PW" "$KC" && security set-keychain-settings -lut 21600 "$KC" && security unlock-keychain -p "$PW" "$KC"
+            security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KC"
+            security set-key-partition-list -S apple-tool:,apple: -k "$PW" "$KC" >/dev/null
+            security list-keychain -d user -s "$KC"
+          fi
+          oneshot/package-macos.sh "$ONESHOT_BUILD_ENV"
+      - uses: actions/upload-artifact@v4
+        if: inputs.package
+        with:
+          name: oneshot-macos-${{ env.ONESHOT_BUILD_ENV }}
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    env:
+      ONESHOT_BUILD_ENV: ${{ inputs.env || 'staging' }}
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            git zip
+          pacboy: >-
+            toolchain:p cmake:p ninja:p pkgconf:p
+            qt6-base:p qt6-declarative:p qt6-multimedia:p qt6-charts:p qt6-websockets:p qt6-tools:p qt6-translations:p
+            mlt:p fftw:p ffmpeg:p frei0r-plugins:p
+      - name: Build
+        run: |
+          # WINDOWS_DEPLOY: look for share/ next to the .exe, the packaged layout.
+          cmake --preset "oneshot-$ONESHOT_BUILD_ENV" -DCMAKE_PREFIX_PATH=/ucrt64 -DWINDOWS_DEPLOY=ON
+          cmake --build --preset "oneshot-$ONESHOT_BUILD_ENV"
+      - name: Package
+        if: inputs.package
+        run: oneshot/package-windows.sh "$ONESHOT_BUILD_ENV"
+      - uses: actions/upload-artifact@v4
+        if: inputs.package
+        with:
+          name: oneshot-windows-${{ env.ONESHOT_BUILD_ENV }}
+          path: dist/*.zip
+          if-no-files-found: error

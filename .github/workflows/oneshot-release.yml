@@ -1,0 +1,49 @@
+# Oneshot desktop releases (docs: oneshot/README.md, "Releases"):
+#
+#   push to oneshot ─▶ release-please opens/updates the "release oneshot X.Y.Z" PR
+#                      (CHANGELOG, oneshot/VERSION). Merging it is the release approval:
+#                    ▶ tag oneshot-vX.Y.Z + GitHub Release, then prod builds for macOS and
+#                      Windows are packaged (signed when the secrets exist) and attached.
+name: oneshot-release
+on:
+  push:
+    branches: [oneshot]
+
+permissions:
+  contents: read
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    permissions: { contents: write, pull-requests: write }
+    outputs:
+      created: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          target-branch: oneshot
+          config-file: oneshot/release-please-config.json
+          manifest-file: oneshot/.release-please-manifest.json
+
+  build:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    uses: ./.github/workflows/oneshot-ci.yml
+    with:
+      env: prod
+      package: true
+    secrets: inherit
+
+  publish:
+    needs: [release-please, build]
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Attach installers to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.release-please.outputs.tag }}" dist/* --repo "$GITHUB_REPOSITORY" --clobber

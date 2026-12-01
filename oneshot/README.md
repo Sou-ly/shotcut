@@ -105,16 +105,32 @@ Changes outside `src/oneshot/` (keep this list short so upstream merges stay eas
 - **One turn is one undo step.** The gateway opens an undo macro on a turn's first write and closes it when the turn ends.
 - **Review mode** applies changes live (you can play them) and marks them pending. Accept keeps them; Reject undoes the turn, as long as it's still the newest undo step.
 
-## Build and run on macOS
+## Builds: local, staging, prod
+
+Every build is for one environment, fixed at build time by `ONESHOT_ENV` (`oneshot/oneshot.cmake`), through the presets in `oneshot/CMakePresets.json`:
+
+| Preset | Server | Build | Developer tools | Badge |
+|---|---|---|---|---|
+| `oneshot-local` | `http://localhost:8080/v1` (`npm run dev` in oneshot-cloud) | Debug | yes | LOCAL |
+| `oneshot-staging` | staging API (Cloud Run, fake providers) | RelWithDebInfo | yes | STAGING |
+| `oneshot-prod` | production API | Release | no | none |
+
+Developer tools are the Claude Code agent, the `ONESHOT_*` hooks below, `ONESHOT_TOKEN`, and the panel's **Oneshot server…** item; prod builds compile them out. The version comes from `oneshot/VERSION` (release-please); non-prod builds add the environment and commit, e.g. `0.1.0-staging+3e80fd6d03`. Every request carries `User-Agent: Oneshot/<version> (<OS>; <env>)`. Sign-in sessions are stored per server, so switching builds never sends one server's session to another.
+
+Environments, pipelines and releasing for both repos: oneshot-cloud `docs/releases.md`.
+
+### macOS
 
 ```bash
-oneshot/dev-macos.sh deps      # once: Homebrew Qt 6, MLT 7, FFmpeg, ...
-oneshot/dev-macos.sh build     # build/mac, with QML linked from the source tree
-(cd ../oneshot-cloud && npm install && npm run dev)   # local server, fakes, no accounts
-oneshot/dev-macos.sh run
+oneshot/dev-macos.sh deps              # once: Homebrew Qt 6, MLT 7, FFmpeg, ...
+oneshot/dev-macos.sh local             # build (first time), start the local server, run
+oneshot/dev-macos.sh build staging     # or: run staging, build prod, ...
+oneshot/package-macos.sh prod          # self-contained, signed Oneshot.app + .dmg in dist/
 ```
 
-Then open **View → Oneshot** (Ctrl+Shift+L), click **Sign in**, and approve in the browser page that opens (the local server serves it at `/device`).
+Same thing without the script, on any OS: `cmake --preset oneshot-staging && cmake --build --preset oneshot-staging`.
+
+Local: open **View → Oneshot** (Ctrl+Shift+L), click **Sign in**, and approve in the page that opens (the local server serves a dev page at `/device`: pick any user and plan). Staging and prod: the page signs you in with an email link, then approves this computer.
 
 The local server's fake model can script exact tool calls, so you can try every tool without an API key:
 
@@ -124,15 +140,31 @@ The local server's fake model can script exact tool calls, so you can try every 
 
 For a real model locally, start the server with `LOCAL_LLM_URL=http://localhost:11434/v1` (Ollama) or `OPENROUTER_API_KEY`.
 
-## Build and run on Windows
+### Windows
 
-Shotcut builds on Windows with MSYS2 (see upstream's `CMakePresets.json`, preset `msys2-debug`, and Shotcut's build docs). Oneshot adds no Windows-specific dependencies: everything in `src/oneshot/` is Qt and MLT only, paths go through `QDir`/`QStandardPaths` (generated media lands in `Videos\Oneshot\generated` until the project is saved), and the dev Claude Code agent finds `claude.exe` or npm's `claude.cmd`. Run the local server from PowerShell with `npm run dev` in `oneshot-cloud`, and start Shotcut with the same `ONESHOT_*` variables (`$env:ONESHOT_TOKEN="dev:me:studio"`). The Windows build has not been tried yet.
+Build in an MSYS2 **UCRT64** shell. The packages are listed in `.github/workflows/oneshot-ci.yml`, which builds on Windows for every push. Then:
 
-### Developer hooks
+```bash
+cmake --preset oneshot-staging -DCMAKE_PREFIX_PATH=/ucrt64 -DWINDOWS_DEPLOY=ON
+cmake --build --preset oneshot-staging
+oneshot/package-windows.sh staging     # dist/Oneshot/ + .zip
+```
+
+Everything in `src/oneshot/` is Qt and MLT only, paths go through `QDir`/`QStandardPaths`, and the dev Claude Code agent finds `claude.exe` or npm's `claude.cmd`. Run the local server from PowerShell with `npm run dev` in `oneshot-cloud`; hooks are set like `$env:ONESHOT_TOKEN="dev:me:studio"`.
+
+### Packages
+
+`package-macos.sh` copies QML, MLT's modules and data, frei0r, `melt`, `ffmpeg` and `ffprobe` into the bundle, and lets `macdeployqt` bring in Qt and every Homebrew library. It fails if anything would still load from Homebrew. `package-windows.sh` does the same with `windeployqt6` and the MSYS2 DLLs. At startup the app points MLT at its bundled copy (`Oneshot::useBundledMlt`). Signing: set `MACOS_SIGN_IDENTITY` (Developer ID) and `APPLE_ID`/`APPLE_TEAM_ID`/`APPLE_APP_PASSWORD` to sign, notarize and staple; otherwise the app is ad-hoc signed. Windows signing is not set up yet.
+
+## Releases
+
+Conventional Commits on the `oneshot` branch (`feat: …`, `fix: …`). release-please keeps a "release oneshot X.Y.Z" PR open with the changelog (`oneshot/CHANGELOG.md`) and version (`oneshot/VERSION`). **Merging it releases**: CI tags `oneshot-vX.Y.Z`, builds prod for macOS and Windows, packages them, and attaches them to the GitHub Release (`.github/workflows/oneshot-release.yml`). Release the server first when the app needs new API features.
+
+## Developer hooks (local and staging builds)
 
 | Variable | Effect |
 |---|---|
-| `ONESHOT_API_URL` | Server URL. Also settable in the panel (Server…). |
+| `ONESHOT_API_URL` | Another server than the build's own. Also settable in the panel (Oneshot server…). |
 | `ONESHOT_TOKEN` | Skip sign-in, e.g. `dev:me:studio` against the local server. |
 | `ONESHOT_AUTORUN` | Send this prompt once at startup. With `ONESHOT_TOKEN` it gives scripted end-to-end runs; the log shows `[agent]` and `[activity]` lines. |
 | `ONESHOT_SNAPSHOT` | Save the window as a PNG after `ONESHOT_SNAPSHOT_DELAY` ms (default 9000), plus `<name>-inline.png` when the ⌘K box is open. For checking the UI without screen-recording permission. |
