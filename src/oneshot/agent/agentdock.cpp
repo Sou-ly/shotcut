@@ -22,6 +22,7 @@
 #include "docks/timelinedock.h"
 #include "mainwindow.h"
 #include "models/multitrackmodel.h"
+#include "oneshot/cloud/environment.h"
 #include "oneshot/cloud/oneshotapi.h"
 #include "oneshot/gateway/spendgate.h"
 #include "oneshot/gateway/toolgateway.h"
@@ -254,6 +255,12 @@ AgentDock::AgentDock(QWidget *parent)
         m_signInCode.clear();
         addMessage("error", m);
     });
+    connect(&api, &OneshotApi::signedOut, this, [this](const QString &m) {
+        delete m_provider;
+        m_provider = nullptr;
+        addMessage("error", m);
+        emit changed();
+    });
     connect(&api, &OneshotApi::agentModelChanged, this, [this](const QString &model) {
         m_model = model;
         emit changed();
@@ -282,7 +289,7 @@ AgentDock::AgentDock(QWidget *parent)
     QTimer::singleShot(1000, &api, &OneshotApi::fetchCatalog);
 
     // ONESHOT_AUTORUN="prompt" sends one prompt shortly after startup (scripted demos/tests).
-    const QString autorun = qEnvironmentVariable("ONESHOT_AUTORUN");
+    const QString autorun = Environment::devTools() ? qEnvironmentVariable("ONESHOT_AUTORUN") : QString();
     if (!autorun.isEmpty())
         QTimer::singleShot(4000, this, [this, autorun]() { send(autorun); });
 }
@@ -335,6 +342,11 @@ void AgentDock::setBackend(const QString &backend)
 QString AgentDock::server() const
 {
     return OneshotApi::instance().baseUrl();
+}
+
+bool AgentDock::devTools() const
+{
+    return Environment::devTools();
 }
 
 bool AgentDock::pending() const

@@ -21,6 +21,7 @@
 #include "mcp/mcpserver.h"
 #include "settings.h"
 #include "oneshot/agent/agentdock.h"
+#include "oneshot/cloud/environment.h"
 #include "oneshot/gateway/toolgateway.h"
 #include "oneshot/storyboard/storyboard.h"
 #include "oneshot/storyboard/storyboarddock.h"
@@ -149,7 +150,7 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     window->addAction(inlineAction);
     // ONESHOT_INLINE_AUTORUN="prompt" (+ ONESHOT_INLINE_SELECT="track:clip"): select a clip and
     // run one ⌘K edit after startup, for scripted tests.
-    const QString inlineAutorun = qEnvironmentVariable("ONESHOT_INLINE_AUTORUN");
+    const QString inlineAutorun = Environment::devTools() ? qEnvironmentVariable("ONESHOT_INLINE_AUTORUN") : QString();
     if (!inlineAutorun.isEmpty()) {
         QTimer::singleShot(qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") > 0 ? qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") : 9000,
                            window, [inlineAction, inlineEdit, inlineAutorun]() {
@@ -172,7 +173,7 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     }
     // ONESHOT_SNAPSHOT=/path.png saves the window as an image after ONESHOT_SNAPSHOT_DELAY ms
     // (default 9000), for checking the layout without OS screen-recording permission.
-    const QString snapshot = qEnvironmentVariable("ONESHOT_SNAPSHOT");
+    const QString snapshot = Environment::devTools() ? qEnvironmentVariable("ONESHOT_SNAPSHOT") : QString();
     if (!snapshot.isEmpty()) {
         const int delay = qEnvironmentVariableIntValue("ONESHOT_SNAPSHOT_DELAY");
         QTimer::singleShot(delay > 0 ? delay : 9000, window, [window, snapshot]() {

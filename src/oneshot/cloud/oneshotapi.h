@@ -79,6 +79,8 @@ signals:
     void signInCodeReady(const QString &userCode, const QString &verificationUrl);
     void signedIn(const QJsonObject &me);
     void signInFailed(const QString &message);
+    // The server rejected the saved session (expired or signed out elsewhere).
+    void signedOut(const QString &message);
     void generationProgress(const QString &key, const QString &status, double progress);
     void generationReady(const QString &key, const QString &localPath, const QJsonObject &generation);
     void generationFailed(const QString &key, const QString &message);

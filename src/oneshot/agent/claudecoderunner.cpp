@@ -17,6 +17,8 @@
 
 #include "claudecoderunner.h"
 
+#include "oneshot/cloud/environment.h"
+
 #include "Logger.h"
 #include "oneshot/oneshot.h"
 
@@ -36,6 +38,9 @@ ClaudeCodeRunner::ClaudeCodeRunner(QObject *parent)
 
 QString ClaudeCodeRunner::executable()
 {
+    // Developer builds only (local, staging): never in a prod build, which users get.
+    if (!Environment::devTools())
+        return QString();
 #ifdef NDEBUG
     if (qEnvironmentVariableIntValue("ONESHOT_DEV_CLAUDE_CODE") != 1)
         return QString();

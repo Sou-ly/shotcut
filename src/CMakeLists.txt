@@ -27,6 +27,7 @@ add_executable(shotcut WIN32 MACOSX_BUNDLE
   oneshot/oneshot.cpp oneshot/oneshot.h
   oneshot/agent/agentdock.cpp oneshot/agent/agentdock.h
   oneshot/agent/claudecoderunner.cpp oneshot/agent/claudecoderunner.h
+  oneshot/cloud/environment.cpp oneshot/cloud/environment.h
   oneshot/cloud/oneshotapi.cpp oneshot/cloud/oneshotapi.h
   oneshot/gateway/activitybus.cpp oneshot/gateway/activitybus.h
   oneshot/gateway/presence.cpp oneshot/gateway/presence.h
@@ -331,6 +332,8 @@ if(QSB_EXECUTABLE)
   add_custom_target(hdr_shaders ALL DEPENDS ${HDR_GAIN_QSB})
   add_dependencies(shotcut hdr_shaders)
 endif()
+
+include(${CMAKE_SOURCE_DIR}/oneshot/oneshot.cmake)
 
 target_link_libraries(shotcut
   PRIVATE

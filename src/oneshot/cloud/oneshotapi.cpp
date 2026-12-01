@@ -17,6 +17,8 @@
 
 #include "oneshotapi.h"
 
+#include "environment.h"
+
 #include "Logger.h"
 
 #include <QDesktopServices>
@@ -36,10 +38,12 @@
 namespace Oneshot {
 
 namespace {
-const char *kDefaultUrl = "http://localhost:8080/v1";
-const char *kUrlKey = "oneshot/apiUrl";
-// Prototype: the token sits in QSettings. Before release it moves to the OS keychain.
-const char *kTokenKey = "oneshot/token";
+// The session token, one per server so a staging sign-in is never sent to another server.
+// Prototype: it sits in QSettings. Before release it moves to the OS keychain.
+QString tokenKey()
+{
+    return QStringLiteral("oneshot/session/%1").arg(QUrl(Environment::apiUrl()).host(QUrl::FullyEncoded));
+}
 
 bool isTerminal(const QString &status)
 {
@@ -63,30 +67,31 @@ OneshotApi::OneshotApi(QObject *parent)
 
 QString OneshotApi::baseUrl() const
 {
-    QString url = qEnvironmentVariable("ONESHOT_API_URL");
-    if (url.isEmpty())
-        url = QSettings().value(kUrlKey, QString::fromLatin1(kDefaultUrl)).toString();
-    while (url.endsWith('/'))
-        url.chop(1);
-    return url;
+    return Environment::apiUrl();
 }
 
 void OneshotApi::setBaseUrl(const QString &url)
 {
-    QSettings().setValue(kUrlKey, url);
+    if (Environment::devTools())
+        QSettings().setValue(QStringLiteral("oneshot/apiUrl/%1").arg(Environment::name()), url);
 }
 
 QString OneshotApi::token() const
 {
     // ONESHOT_TOKEN (e.g. "dev:me:studio" against the local server) skips sign-in for
-    // scripted tests and CI. See docs/dev-mode.md in oneshot-cloud.
-    const QString env = qEnvironmentVariable("ONESHOT_TOKEN");
-    return env.isEmpty() ? QSettings().value(kTokenKey).toString() : env;
+    // scripted tests and CI (dev tools only). See docs/dev-mode.md in oneshot-cloud.
+    const QString env = Environment::devTools() ? qEnvironmentVariable("ONESHOT_TOKEN") : QString();
+    return env.isEmpty() ? QSettings().value(tokenKey()).toString() : env;
 }
 
 void OneshotApi::signOut()
 {
-    QSettings().remove(kTokenKey);
+    // Revoke the session on the server too (best effort; offline sign-out still forgets it).
+    if (QSettings().contains(tokenKey())) {
+        auto *reply = send("DELETE", "/auth/session");
+        connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+    }
+    QSettings().remove(tokenKey());
 }
 
 QNetworkReply *OneshotApi::send(const QByteArray &verb,
@@ -97,13 +102,24 @@ QNetworkReply *OneshotApi::send(const QByteArray &verb,
     QNetworkRequest request(QUrl(path.startsWith("http") ? path : baseUrl() + path));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     request.setRawHeader("X-Request-Id", QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8());
+    request.setHeader(QNetworkRequest::UserAgentHeader, Environment::userAgent());
     if (isSignedIn())
         request.setRawHeader("Authorization", "Bearer " + token().toUtf8());
     if (!idempotencyKey.isEmpty())
         request.setRawHeader("Idempotency-Key", idempotencyKey);
-    const QByteArray payload = body.isEmpty() && verb == "GET" ? QByteArray()
-                                                               : QJsonDocument(body).toJson(QJsonDocument::Compact);
-    return m_network.sendCustomRequest(request, verb, payload);
+    const QByteArray payload = body.isEmpty() && (verb == "GET" || verb == "DELETE")
+                                   ? QByteArray()
+                                   : QJsonDocument(body).toJson(QJsonDocument::Compact);
+    auto *reply = m_network.sendCustomRequest(request, verb, payload);
+    // An expired or revoked session: forget it, so the app asks to sign in again.
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 401
+            && QSettings().contains(tokenKey()) && !reply->request().url().path().endsWith("/auth/session")) {
+            QSettings().remove(tokenKey());
+            emit signedOut(tr("Your sign-in expired. Sign in again."));
+        }
+    });
+    return reply;
 }
 
 QString OneshotApi::errorMessage(QNetworkReply *reply, const QByteArray &body)
@@ -126,7 +142,7 @@ void OneshotApi::startSignIn()
     auto *reply = send("POST",
                        "/auth/device-codes",
                        QJsonObject{{"deviceName", QSysInfo::machineHostName().left(80)},
-                                   {"clientVersion", QStringLiteral("oneshot-prototype")}});
+                                   {"clientVersion", QString::fromUtf8(Environment::userAgent())}});
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         reply->deleteLater();
         const QByteArray body = reply->readAll();
@@ -170,14 +186,13 @@ void OneshotApi::pollSignIn()
         m_deviceCode.clear();
         const QJsonObject o = QJsonDocument::fromJson(body).object();
         const QJsonObject session = o.value("session").toObject();
-        // One exchanger per session kind (docs/dev-mode.md). The prototype supports "bearer";
-        // "firebase_custom_token" needs the Firebase exchange, which comes with production sign-in.
+        // A Oneshot session, sent as the bearer (oneshot-cloud docs/api-conventions.md). Any
+        // other kind means the server is newer than this app.
         if (session.value("kind").toString() != QLatin1String("bearer")) {
-            emit signInFailed(tr("This server uses \"%1\" sign-in, which this prototype doesn't support yet.")
-                                  .arg(session.value("kind").toString()));
+            emit signInFailed(tr("Update Oneshot to sign in to this server."));
             return;
         }
-        QSettings().setValue(kTokenKey, session.value("token").toString());
+        QSettings().setValue(tokenKey(), session.value("token").toString());
         emit signedIn(o.value("user").toObject());
     });
 }

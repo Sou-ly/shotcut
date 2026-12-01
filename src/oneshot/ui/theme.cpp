@@ -93,6 +93,8 @@ void applyTheme()
         #OneshotTopBar { background: %7; border-bottom: 1px solid %2; }
         #OneshotTopBar QLabel#Logo { font-weight: 700; font-size: 15px; color: %4; }
         #OneshotTopBar QLabel#File { color: %6; font-family: "%8"; font-size: 12px; }
+        #OneshotTopBar QLabel#Env { color: %10; background: %9; border-radius: 4px; padding: 1px 6px;
+            font-family: "%8"; font-size: 10px; font-weight: 700; }
         #OneshotTopBar QLabel#Meter { color: %6; font-size: 12px; }
         #OneshotTopBar QFrame#Modes { background: %1; border: 1px solid %5; border-radius: 8px; }
         #OneshotTopBar QFrame#Modes QPushButton { background: transparent; color: %6; border: 0;

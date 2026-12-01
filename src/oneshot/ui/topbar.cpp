@@ -19,6 +19,7 @@
 
 #include "mainwindow.h"
 #include "oneshot/cloud/oneshotapi.h"
+#include "oneshot/cloud/environment.h"
 #include "oneshot/gateway/toolgateway.h"
 
 #include <QButtonGroup>
@@ -47,6 +48,13 @@ TopBar::TopBar(QWidget *parent)
     m_file = new QLabel(this);
     m_file->setObjectName("File");
     row->addWidget(logo);
+    // Non-prod builds say which server they use, so a staging app is never mistaken for the real one.
+    if (!Environment::isProd()) {
+        auto *env = new QLabel(Environment::name().toUpper(), this);
+        env->setObjectName("Env");
+        env->setToolTip(tr("Oneshot %1\nServer: %2").arg(Environment::version(), Environment::apiUrl()));
+        row->addWidget(env, 0, Qt::AlignVCenter);
+    }
     row->addWidget(m_file);
     row->addStretch(1);
 

@@ -230,6 +230,9 @@ Rectangle {
                         MenuSeparator {}
 
                         MenuItem {
+                            // Developer builds only; release builds always use their own server.
+                            visible: agent.devTools
+                            height: visible ? implicitHeight : 0
                             text: qsTr('Oneshot server…')
                             onTriggered: serverPopup.open()
                         }

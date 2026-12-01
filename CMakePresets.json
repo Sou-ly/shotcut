@@ -1,5 +1,6 @@
 {
     "version": 8,
+    "include": ["oneshot/CMakePresets.json"],
     "configurePresets": [
         {
             "name": "_cc-debug-base",

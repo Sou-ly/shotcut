@@ -1,0 +1,40 @@
+{
+    "version": 8,
+    "configurePresets": [
+        {
+            "name": "_oneshot",
+            "hidden": true,
+            "generator": "Ninja",
+            "binaryDir": "${sourceDir}/build/${presetName}",
+            "cacheVariables": {
+                "CMAKE_PREFIX_PATH": "$penv{HOMEBREW_PREFIX}/opt/qt;$penv{CMAKE_PREFIX_PATH}",
+                "SHOTCUT_ENABLE_LLAMA_SERVER": "OFF",
+                "QT_NO_PRIVATE_MODULE_WARNING": "ON",
+                "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+            }
+        },
+        {
+            "name": "oneshot-local",
+            "displayName": "Oneshot · local server (debug, dev tools)",
+            "inherits": "_oneshot",
+            "cacheVariables": { "ONESHOT_ENV": "local", "CMAKE_BUILD_TYPE": "Debug" }
+        },
+        {
+            "name": "oneshot-staging",
+            "displayName": "Oneshot · staging server (release, dev tools)",
+            "inherits": "_oneshot",
+            "cacheVariables": { "ONESHOT_ENV": "staging", "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+        },
+        {
+            "name": "oneshot-prod",
+            "displayName": "Oneshot · production (release, what users get)",
+            "inherits": "_oneshot",
+            "cacheVariables": { "ONESHOT_ENV": "prod", "CMAKE_BUILD_TYPE": "Release" }
+        }
+    ],
+    "buildPresets": [
+        { "name": "oneshot-local", "configurePreset": "oneshot-local" },
+        { "name": "oneshot-staging", "configurePreset": "oneshot-staging" },
+        { "name": "oneshot-prod", "configurePreset": "oneshot-prod" }
+    ]
+}

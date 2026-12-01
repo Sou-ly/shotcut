@@ -54,6 +54,7 @@ class AgentDock : public QDockWidget
     Q_PROPERTY(QString account READ account NOTIFY changed)
     Q_PROPERTY(QString signInCode READ signInCode NOTIFY changed)
     Q_PROPERTY(QString server READ server NOTIFY changed)
+    Q_PROPERTY(bool devTools READ devTools CONSTANT)
     Q_PROPERTY(bool pending READ pending NOTIFY changed)
     Q_PROPERTY(int changes READ changes NOTIFY changed)
     Q_PROPERTY(int mode READ mode NOTIFY changed)
@@ -84,6 +85,7 @@ public:
     QString account() const;
     QString signInCode() const { return m_signInCode; }
     QString server() const;
+    bool devTools() const;
     bool pending() const;
     int changes() const { return m_changes; }
     int mode() const;
