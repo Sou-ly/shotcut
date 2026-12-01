@@ -55,3 +55,4 @@ docs/qml-api/
 shotcut.code-workspace
 .qtcreator/
 Testing
+dist/

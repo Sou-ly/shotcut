@@ -44,6 +44,11 @@ QString mcpToken();
 // upstream Shotcut. Returns the agent dock so MainWindow can place it.
 QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp);
 
+// Packaged apps (oneshot/package-macos.sh, package-windows.sh) carry MLT, its data and frei0r
+// next to the executable; point MLT there before it starts. `argv0` is argv[0]. No-op in a
+// build tree or when the variables are already set.
+void useBundledMlt(const char *argv0);
+
 } // namespace Oneshot
 
 #endif // ONESHOT_ONESHOT_H

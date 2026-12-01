@@ -39,4 +39,6 @@ target_compile_definitions(shotcut PRIVATE
 if(NOT ONESHOT_ENV STREQUAL "prod")
   target_compile_definitions(shotcut PRIVATE ONESHOT_DEV_TOOLS)
 endif()
+# For the packaging scripts.
+file(WRITE "${CMAKE_BINARY_DIR}/oneshot-version.txt" "${ONESHOT_VERSION}\n")
 message(STATUS "Oneshot ${ONESHOT_VERSION} · ${ONESHOT_ENV} · ${ONESHOT_API_URL}")

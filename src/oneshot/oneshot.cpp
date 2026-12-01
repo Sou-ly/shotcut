@@ -33,6 +33,8 @@
 
 #include <QAction>
 #include <QCursor>
+#include <QDir>
+#include <QFileInfo>
 #include <QApplication>
 #include <QRandomGenerator>
 #include <QSettings>
@@ -184,6 +186,30 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
         });
     }
     return dock;
+}
+
+void useBundledMlt(const char *argv0)
+{
+    // Called before QApplication exists, so work from argv[0] with plain QDir.
+    QDir dir = QFileInfo(QString::fromLocal8Bit(argv0)).absoluteDir(); // Contents/MacOS or the .exe folder
+#ifdef Q_OS_MAC
+    const QString plugins = dir.absoluteFilePath("../PlugIns/mlt");
+    const QString data = dir.absoluteFilePath("../Resources/mlt");
+    const QString frei0r = dir.absoluteFilePath("../PlugIns/frei0r-1");
+#else
+    const QString plugins = dir.absoluteFilePath("lib/mlt");
+    const QString data = dir.absoluteFilePath("share/mlt");
+    const QString frei0r = dir.absoluteFilePath("lib/frei0r-1");
+#endif
+    auto set = [](const char *name, const QString &path) {
+        if (!qEnvironmentVariableIsSet(name) && QFileInfo(path).isDir())
+            qputenv(name, QDir::cleanPath(path).toLocal8Bit());
+    };
+    set("MLT_REPOSITORY", plugins);
+    set("MLT_DATA", data);
+    set("MLT_PROFILES_PATH", data + "/profiles");
+    set("MLT_PRESETS_PATH", data + "/presets");
+    set("FREI0R_PATH", frei0r);
 }
 
 } // namespace Oneshot

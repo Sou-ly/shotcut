@@ -20,6 +20,7 @@
 #include "Logger.h"
 #include "gpuinfo.h"
 #include "mainwindow.h"
+#include "oneshot/oneshot.h"
 #include "settings.h"
 
 #include <framework/mlt_log.h>
@@ -424,6 +425,7 @@ int main(int argc, char **argv)
 #ifndef QT_DEBUG
     ::qputenv("QT_LOGGING_RULES", "*.warning=false");
 #endif
+    Oneshot::useBundledMlt(argv[0]);
     for (int i = 1; i + 1 < argc; i++) {
         if (!::qstrcmp("--QT_SCALE_FACTOR", argv[i])
             || !::qstrcmp("--QT_SCREEN_SCALE_FACTORS", argv[i])) {
