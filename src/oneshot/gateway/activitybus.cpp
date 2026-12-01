@@ -70,7 +70,8 @@ ActivityEvent ActivityBus::post(ActivityEvent event)
 {
     event.seq = ++m_seq;
     event.at = QDateTime::currentDateTimeUtc();
-    LOG_INFO() << "[activity]" << QJsonDocument(event.toJson()).toJson(QJsonDocument::Compact).constData();
+    LOG_INFO() << "[activity]"
+               << QJsonDocument(event.toJson()).toJson(QJsonDocument::Compact).constData();
     emit posted(event);
     return event;
 }

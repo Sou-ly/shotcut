@@ -18,8 +18,8 @@
 #include "topbar.h"
 
 #include "mainwindow.h"
-#include "oneshot/cloud/oneshotapi.h"
 #include "oneshot/cloud/environment.h"
+#include "oneshot/cloud/oneshotapi.h"
 #include "oneshot/gateway/toolgateway.h"
 
 #include <QButtonGroup>
@@ -52,7 +52,8 @@ TopBar::TopBar(QWidget *parent)
     if (!Environment::isProd()) {
         auto *env = new QLabel(Environment::name().toUpper(), this);
         env->setObjectName("Env");
-        env->setToolTip(tr("Oneshot %1\nServer: %2").arg(Environment::version(), Environment::apiUrl()));
+        env->setToolTip(
+            tr("Oneshot %1\nServer: %2").arg(Environment::version(), Environment::apiUrl()));
         row->addWidget(env, 0, Qt::AlignVCenter);
     }
     row->addWidget(m_file);
@@ -65,9 +66,10 @@ TopBar::TopBar(QWidget *parent)
     modeRow->setSpacing(2);
     auto *group = new QButtonGroup(this);
     const char *names[] = {QT_TR_NOOP("Ask"), QT_TR_NOOP("Review"), QT_TR_NOOP("Oneshot")};
-    const char *tips[] = {QT_TR_NOOP("Read-only: the agent answers questions."),
-                          QT_TR_NOOP("Changes apply live and wait for you to accept or reject them."),
-                          QT_TR_NOOP("Changes apply and commit at once. Ctrl+Z still undoes a whole turn.")};
+    const char *tips[]
+        = {QT_TR_NOOP("Read-only: the agent answers questions."),
+           QT_TR_NOOP("Changes apply live and wait for you to accept or reject them."),
+           QT_TR_NOOP("Changes apply and commit at once. Ctrl+Z still undoes a whole turn.")};
     for (int i = 0; i < 3; ++i) {
         m_modes[i] = new QPushButton(tr(names[i]), modes);
         m_modes[i]->setCheckable(true);
@@ -76,7 +78,9 @@ TopBar::TopBar(QWidget *parent)
         group->addButton(m_modes[i], i);
         modeRow->addWidget(m_modes[i]);
     }
-    connect(group, &QButtonGroup::idClicked, this, [](int id) { ToolGateway::instance().setMode(Policy(id)); });
+    connect(group, &QButtonGroup::idClicked, this, [](int id) {
+        ToolGateway::instance().setMode(Policy(id));
+    });
     connect(&ToolGateway::instance(), &ToolGateway::modeChanged, this, &TopBar::syncMode);
     row->addWidget(modes);
 

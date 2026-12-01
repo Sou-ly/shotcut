@@ -21,9 +21,9 @@
 
 #include "Logger.h"
 
+#include <QCryptographicHash>
 #include <QDesktopServices>
 #include <QDir>
-#include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -42,7 +42,8 @@ namespace {
 // Prototype: it sits in QSettings. Before release it moves to the OS keychain.
 QString tokenKey()
 {
-    return QStringLiteral("oneshot/session/%1").arg(QUrl(Environment::apiUrl()).host(QUrl::FullyEncoded));
+    return QStringLiteral("oneshot/session/%1")
+        .arg(QUrl(Environment::apiUrl()).host(QUrl::FullyEncoded));
 }
 
 bool isTerminal(const QString &status)
@@ -101,7 +102,8 @@ QNetworkReply *OneshotApi::send(const QByteArray &verb,
 {
     QNetworkRequest request(QUrl(path.startsWith("http") ? path : baseUrl() + path));
     request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    request.setRawHeader("X-Request-Id", QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8());
+    request.setRawHeader("X-Request-Id",
+                         QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8());
     request.setHeader(QNetworkRequest::UserAgentHeader, Environment::userAgent());
     if (isSignedIn())
         request.setRawHeader("Authorization", "Bearer " + token().toUtf8());
@@ -114,7 +116,8 @@ QNetworkReply *OneshotApi::send(const QByteArray &verb,
     // An expired or revoked session: forget it, so the app asks to sign in again.
     connect(reply, &QNetworkReply::finished, this, [this, reply]() {
         if (reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() == 401
-            && QSettings().contains(tokenKey()) && !reply->request().url().path().endsWith("/auth/session")) {
+            && QSettings().contains(tokenKey())
+            && !reply->request().url().path().endsWith("/auth/session")) {
             QSettings().remove(tokenKey());
             emit signedOut(tr("Your sign-in expired. Sign in again."));
         }
@@ -129,7 +132,8 @@ QString OneshotApi::errorMessage(QNetworkReply *reply, const QByteArray &body)
     if (!e.isEmpty())
         return e.value("message").toString();
     if (reply->error() == QNetworkReply::ConnectionRefusedError)
-        return tr("Can't reach the Oneshot server at %1. For local development run `npm run dev` in oneshot-cloud.")
+        return tr("Can't reach the Oneshot server at %1. For local development run `npm run dev` "
+                  "in oneshot-cloud.")
             .arg(OneshotApi::instance().baseUrl());
     return reply->errorString();
 }
@@ -213,7 +217,8 @@ void OneshotApi::estimate(const QJsonArray &requests,
     });
 }
 
-void OneshotApi::upload(const QString &path, std::function<void(const QString &, const QString &)> done)
+void OneshotApi::upload(const QString &path,
+                        std::function<void(const QString &, const QString &)> done)
 {
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) {
@@ -222,22 +227,29 @@ void OneshotApi::upload(const QString &path, std::function<void(const QString &,
     }
     const QByteArray data = file.readAll();
     const QString suffix = QFileInfo(path).suffix().toLower();
-    const QString type = suffix == "png"                     ? "image/png"
+    const QString type = suffix == "png"                         ? "image/png"
                          : (suffix == "jpg" || suffix == "jpeg") ? "image/jpeg"
-                         : suffix == "webp"                  ? "image/webp"
-                         : suffix == "wav"                   ? "audio/wav"
-                         : suffix == "mp3"                   ? "audio/mpeg"
-                         : suffix == "mp4"                   ? "video/mp4"
-                                                             : QString();
+                         : suffix == "webp"                      ? "image/webp"
+                         : suffix == "wav"                       ? "audio/wav"
+                         : suffix == "mp3"                       ? "audio/mpeg"
+                         : suffix == "mp4"                       ? "video/mp4"
+                                                                 : QString();
     if (type.isEmpty()) {
-        done({}, tr("%1 files can't be used as references (use png, jpg, webp, wav, mp3 or mp4).").arg(suffix));
+        done({},
+             tr("%1 files can't be used as references (use png, jpg, webp, wav, mp3 or mp4).")
+                 .arg(suffix));
         return;
     }
     const QJsonObject meta{{"contentType", type},
                            {"bytes", qint64(data.size())},
-                           {"sha256", QString::fromLatin1(QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())},
+                           {"sha256",
+                            QString::fromLatin1(
+                                QCryptographicHash::hash(data, QCryptographicHash::Sha256).toHex())},
                            {"filename", QFileInfo(path).fileName().left(200)}};
-    auto *reply = send("POST", "/uploads", meta, QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8());
+    auto *reply = send("POST",
+                       "/uploads",
+                       meta,
+                       QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8());
     connect(reply, &QNetworkReply::finished, this, [this, reply, data, done]() {
         reply->deleteLater();
         const QByteArray body = reply->readAll();
@@ -305,7 +317,10 @@ void OneshotApi::fetchCatalog()
 QString OneshotApi::submitGeneration(const QJsonObject &request, const QString &saveDir)
 {
     const QString key = QStringLiteral("job%1").arg(++m_localKeys);
-    auto *reply = send("POST", "/generations", request, QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8());
+    auto *reply = send("POST",
+                       "/generations",
+                       request,
+                       QUuid::createUuid().toString(QUuid::WithoutBraces).toUtf8());
     connect(reply, &QNetworkReply::finished, this, [this, reply, key, saveDir]() {
         reply->deleteLater();
         const QByteArray body = reply->readAll();
@@ -341,7 +356,8 @@ void OneshotApi::pollGeneration(const QString &key, const QString &id, const QSt
             if (status == QLatin1String("succeeded"))
                 download(key, g, saveDir);
             else if (isTerminal(status))
-                emit generationFailed(key, g.value("error").toObject().value("message").toString(status));
+                emit generationFailed(key,
+                                      g.value("error").toObject().value("message").toString(status));
             else
                 pollGeneration(key, id, saveDir);
         });
@@ -350,7 +366,8 @@ void OneshotApi::pollGeneration(const QString &key, const QString &id, const QSt
 
 void OneshotApi::download(const QString &key, const QJsonObject &generation, const QString &saveDir)
 {
-    const QJsonObject file = generation.value("result").toObject().value("files").toArray().at(0).toObject();
+    const QJsonObject file
+        = generation.value("result").toObject().value("files").toArray().at(0).toObject();
     const QString url = file.value("url").toString();
     if (url.isEmpty()) {
         emit generationFailed(key, tr("The generation has no file."));

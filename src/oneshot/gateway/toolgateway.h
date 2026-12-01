@@ -41,15 +41,16 @@ enum class Policy { Ask, Review, Oneshot };
 struct Scope
 {
     QList<int> tracks;
-    double start = -1;  // seconds; -1 = no limit
+    double start = -1; // seconds; -1 = no limit
     double end = -1;
-    QString shot;        // storyboard shot id, when the selection is a shot
-    QString label;       // "V1 · take_3.mp4 · 0:12–0:19", for messages and the UI
+    QString shot;  // storyboard shot id, when the selection is a shot
+    QString label; // "V1 · take_3.mp4 · 0:12–0:19", for messages and the UI
     bool isEmpty() const { return tracks.isEmpty() && start < 0 && shot.isEmpty(); }
 };
 
 // Says whether a tool call stays inside a scope; tools that know the timeline provide it.
-using ScopeChecker = std::function<bool(const QString &tool, const QJsonObject &arguments, const Scope &scope, QString *why)>;
+using ScopeChecker = std::function<
+    bool(const QString &tool, const QJsonObject &arguments, const Scope &scope, QString *why)>;
 
 // A tool the gateway can run. `writes` marks tools that change the project.
 struct GatewayTool
@@ -86,7 +87,11 @@ public:
 
     // Turns. Calls made between beginTurn() and endTurn() share one undo step. A scope limits
     // what the turn's writes may touch (⌘K).
-    void beginTurn(const QString &turnId, const QString &actor, Policy policy, const QString &title, const Scope &scope = {});
+    void beginTurn(const QString &turnId,
+                   const QString &actor,
+                   Policy policy,
+                   const QString &title,
+                   const Scope &scope = {});
     Scope scope() const { return m_scope; }
     void setScopeChecker(ScopeChecker checker) { m_scopeChecker = std::move(checker); }
     void endTurn();

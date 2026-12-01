@@ -85,7 +85,9 @@ void styleTimeline(QDockWidget *timeline)
 void fitTimeline(QMainWindow *window, QDockWidget *timeline)
 {
     auto *view = timeline->findChild<QQuickWidget *>();
-    auto *model = qobject_cast<TimelineDock *>(timeline) ? static_cast<TimelineDock *>(timeline)->model() : nullptr;
+    auto *model = qobject_cast<TimelineDock *>(timeline)
+                      ? static_cast<TimelineDock *>(timeline)->model()
+                      : nullptr;
     if (!view || !view->rootObject() || !model)
         return;
     QMetaObject::invokeMethod(timeline, "zoomToFit");
@@ -95,7 +97,9 @@ void fitTimeline(QMainWindow *window, QDockWidget *timeline)
     for (auto *bar : timeline->findChildren<QToolBar *>())
         toolbar = qMax(toolbar, bar->sizeHint().height());
     const int wanted = toolbar + 34 /* ruler */ + tracks * trackHeight + 16;
-    window->resizeDocks({timeline}, {qBound(150, wanted, window->height() * 45 / 100)}, Qt::Vertical);
+    window->resizeDocks({timeline},
+                        {qBound(150, wanted, window->height() * 45 / 100)},
+                        Qt::Vertical);
 }
 
 } // namespace
@@ -111,7 +115,8 @@ void applyWorkspace(QMainWindow *window, QDockWidget *agent)
     topBarToolBar(window)->show();
 
     for (auto *dock : window->findChildren<QDockWidget *>()) {
-        if (dock != media && dock != timeline && dock != agent && dock != storyboard && dock->parentWidget() == window)
+        if (dock != media && dock != timeline && dock != agent && dock != storyboard
+            && dock->parentWidget() == window)
             dock->hide();
     }
 
@@ -146,11 +151,16 @@ void applyWorkspace(QMainWindow *window, QDockWidget *agent)
             auto *debounce = new QTimer(timeline);
             debounce->setSingleShot(true);
             debounce->setInterval(200);
-            QObject::connect(debounce, &QTimer::timeout, timeline, [window, timeline]() { fitTimeline(window, timeline); });
-            QObject::connect(&ActivityBus::instance(), &ActivityBus::posted, debounce, [debounce](const ActivityEvent &e) {
-                if (e.phase == ActivityEvent::Applied)
-                    debounce->start();
+            QObject::connect(debounce, &QTimer::timeout, timeline, [window, timeline]() {
+                fitTimeline(window, timeline);
             });
+            QObject::connect(&ActivityBus::instance(),
+                             &ActivityBus::posted,
+                             debounce,
+                             [debounce](const ActivityEvent &e) {
+                                 if (e.phase == ActivityEvent::Applied)
+                                     debounce->start();
+                             });
         }
     }
     // The storyboard strip sits right above the timeline, only while there are shots.

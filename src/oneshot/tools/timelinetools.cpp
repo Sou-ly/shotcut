@@ -26,8 +26,8 @@
 #include "models/markersmodel.h"
 #include "models/multitrackmodel.h"
 #include "oneshot/gateway/toolgateway.h"
-#include "settings.h"
 #include "player.h"
+#include "settings.h"
 
 #include <QFileInfo>
 #include <QFont>
@@ -106,7 +106,8 @@ std::unique_ptr<Mlt::Playlist> playlist(int track)
 {
     if (!model()->tractor() || track < 0 || track >= trackCount())
         return nullptr;
-    std::unique_ptr<Mlt::Producer> p(model()->tractor()->track(model()->trackList().at(track).mlt_index));
+    std::unique_ptr<Mlt::Producer> p(
+        model()->tractor()->track(model()->trackList().at(track).mlt_index));
     if (!p || !p->is_valid())
         return nullptr;
     return std::unique_ptr<Mlt::Playlist>(new Mlt::Playlist(*p));
@@ -121,7 +122,9 @@ QString checkClip(int track, int clip, bool allowBlank = false)
         return QStringLiteral("Track %1 is locked.").arg(track);
     auto pl = playlist(track);
     if (!pl || clip < 0 || clip >= pl->count())
-        return QStringLiteral("No clip %1 on track %2. Call project_map for valid clips.").arg(clip).arg(track);
+        return QStringLiteral("No clip %1 on track %2. Call project_map for valid clips.")
+            .arg(clip)
+            .arg(track);
     if (!allowBlank && pl->is_blank(clip))
         return QStringLiteral("Clip %1 on track %2 is a blank gap.").arg(clip).arg(track);
     if (model()->isTransition(*pl, clip))
@@ -181,8 +184,12 @@ void showTimelineInPlayerImpl()
 
 } // namespace
 
-QString mediaClipXml(const QString &path, double seconds, const QPair<QString, QString> &tag, QString *error,
-                     bool *audioOnly, double *length)
+QString mediaClipXml(const QString &path,
+                     double seconds,
+                     const QPair<QString, QString> &tag,
+                     QString *error,
+                     bool *audioOnly,
+                     double *length)
 {
     auto fail = [error](const QString &m) {
         if (error)
@@ -205,7 +212,8 @@ QString mediaClipXml(const QString &path, double seconds, const QPair<QString, Q
     if (seconds > 0) {
         const int frames = qMax(1, toFrames(seconds));
         if (frames > producer.get_length())
-            return fail(QStringLiteral("That file is only %1 s long.").arg(toSeconds(producer.get_length())));
+            return fail(QStringLiteral("That file is only %1 s long.")
+                            .arg(toSeconds(producer.get_length())));
         producer.set_in_and_out(0, frames - 1);
     }
     if (!tag.first.isEmpty())
@@ -218,7 +226,10 @@ QString mediaClipXml(const QString &path, double seconds, const QPair<QString, Q
     return MLT.XML(&producer);
 }
 
-QString textCardXml(const QString &text, double seconds, const QString &position, const QString &background,
+QString textCardXml(const QString &text,
+                    double seconds,
+                    const QString &position,
+                    const QString &background,
                     const QPair<QString, QString> &tag)
 {
     Mlt::Filter filter(MLT.profile(), "dynamictext");
@@ -247,9 +258,12 @@ QString textCardXml(const QString &text, double seconds, const QString &position
     filter.set("size", qMax(12, h / 14));
     filter.set("halign", "center");
     filter.set("valign", position == QLatin1String("middle") ? "middle" : "top");
-    const QString geometry = position == QLatin1String("top")      ? QStringLiteral("0 %1 %2 %3 1").arg(h / 20).arg(w).arg(h / 4)
-                             : position == QLatin1String("middle") ? QStringLiteral("0 0 %1 %2 1").arg(w).arg(h)
-                                                                   : QStringLiteral("0 %1 %2 %3 1").arg(qRound(0.75 * h)).arg(w).arg(h / 4);
+    const QString geometry
+        = position == QLatin1String("top")
+              ? QStringLiteral("0 %1 %2 %3 1").arg(h / 20).arg(w).arg(h / 4)
+          : position == QLatin1String("middle")
+              ? QStringLiteral("0 0 %1 %2 1").arg(w).arg(h)
+              : QStringLiteral("0 %1 %2 %3 1").arg(qRound(0.75 * h)).arg(w).arg(h / 4);
     filter.set("geometry", geometry.toUtf8().constData());
     p.attach(filter);
     return MLT.XML(&p);
@@ -267,7 +281,8 @@ int namedVideoTrack(const QString &name)
     int best = -1;
     for (int i = 0; i < trackCount(); ++i) {
         const auto &t = model()->trackList().at(i);
-        if (t.type == VideoTrackType && (best < 0 || t.number > model()->trackList().at(best).number))
+        if (t.type == VideoTrackType
+            && (best < 0 || t.number > model()->trackList().at(best).number))
             best = i;
     }
     if (best >= 0)
@@ -316,8 +331,11 @@ Scope selectionScope()
     for (int t : scope.tracks)
         trackNames << model()->getTrackName(t);
     const QString range = QStringLiteral("%1–%2").arg(clockOf(start), clockOf(end));
-    scope.label = selection.size() == 1 ? QStringLiteral("%1 · %2 · %3").arg(trackNames.first(), names.value(0), range)
-                                        : QObject::tr("%1 clips on %2 · %3").arg(selection.size()).arg(trackNames.join(", "), range);
+    scope.label = selection.size() == 1
+                      ? QStringLiteral("%1 · %2 · %3").arg(trackNames.first(), names.value(0), range)
+                      : QObject::tr("%1 clips on %2 · %3")
+                            .arg(selection.size())
+                            .arg(trackNames.join(", "), range);
     return scope;
 }
 
@@ -403,14 +421,17 @@ bool withinScope(const QString &tool, const QJsonObject &a, const Scope &s, QStr
             return true;
         return fail(QStringLiteral("only shot %1 is selected.").arg(s.shot));
     }
-    if (tool.endsWith(QLatin1String("_shot")) || tool == QLatin1String("generate_keyframe") || tool == QLatin1String("create_storyboard")
-        || tool == QLatin1String("set_reference") || tool == QLatin1String("choose_take"))
+    if (tool.endsWith(QLatin1String("_shot")) || tool == QLatin1String("generate_keyframe")
+        || tool == QLatin1String("create_storyboard") || tool == QLatin1String("set_reference")
+        || tool == QLatin1String("choose_take"))
         return fail(QStringLiteral("storyboard changes need a shot selected, not timeline clips."));
     constexpr double eps = 0.02;
     const bool ranged = s.start >= 0;
     auto timeOk = [&](double t) { return !ranged || (t >= s.start - eps && t <= s.end + eps); };
     auto trackOk = [&](int t) { return s.tracks.isEmpty() || s.tracks.contains(t); };
-    auto trackName = [](int t) { return t >= 0 && t < trackCount() ? model()->getTrackName(t) : QString::number(t); };
+    auto trackName = [](int t) {
+        return t >= 0 && t < trackCount() ? model()->getTrackName(t) : QString::number(t);
+    };
 
     if (a.contains("track")) {
         const int t = a.value("track").toInt();
@@ -421,24 +442,37 @@ bool withinScope(const QString &tool, const QJsonObject &a, const Scope &s, QStr
             const int c = a.value("clip").toInt();
             if (pl && c >= 0 && c < pl->count()) {
                 std::unique_ptr<Mlt::ClipInfo> info(pl->clip_info(c));
-                const double start = toSeconds(info->start), end = toSeconds(info->start + info->frame_count);
+                const double start = toSeconds(info->start),
+                             end = toSeconds(info->start + info->frame_count);
                 if (ranged && (start < s.start - eps || end > s.end + eps))
-                    return fail(QStringLiteral("clip %1 on %2 (%3–%4 s) isn't in the selected range.").arg(c).arg(trackName(t)).arg(start).arg(end));
+                    return fail(
+                        QStringLiteral("clip %1 on %2 (%3–%4 s) isn't in the selected range.")
+                            .arg(c)
+                            .arg(trackName(t))
+                            .arg(start)
+                            .arg(end));
             }
             // A ripple would move clips after the selection.
             const bool ripple = a.value("ripple").toBool(tool == QLatin1String("remove_clip"));
             if (ripple && ranged && pl && toSeconds(pl->get_playtime()) > s.end + eps)
-                return fail(QStringLiteral("a ripple edit would move the clips after the selection. Ask whether to ripple or leave a gap."));
+                return fail(QStringLiteral("a ripple edit would move the clips after the "
+                                           "selection. Ask whether to ripple or leave a gap."));
         }
-    } else if (tool == QLatin1String("add_clip") || tool == QLatin1String("add_title") || tool == QLatin1String("generate_media")) {
+    } else if (tool == QLatin1String("add_clip") || tool == QLatin1String("add_title")
+               || tool == QLatin1String("generate_media")) {
         if (!s.tracks.isEmpty())
-            return fail(QStringLiteral("give a 'track' that is selected (%1).").arg(trackName(s.tracks.first())));
+            return fail(QStringLiteral("give a 'track' that is selected (%1).")
+                            .arg(trackName(s.tracks.first())));
     }
     if (a.contains("to_track") && !trackOk(a.value("to_track").toInt()))
-        return fail(QStringLiteral("track %1 isn't selected.").arg(trackName(a.value("to_track").toInt())));
+        return fail(
+            QStringLiteral("track %1 isn't selected.").arg(trackName(a.value("to_track").toInt())));
     for (const char *key : {"at_seconds", "to_seconds", "end_seconds"}) {
         if (a.contains(key) && !timeOk(a.value(key).toDouble()))
-            return fail(QStringLiteral("%1 s is outside the selected range (%2–%3 s).").arg(a.value(key).toDouble()).arg(s.start).arg(s.end));
+            return fail(QStringLiteral("%1 s is outside the selected range (%2–%3 s).")
+                            .arg(a.value(key).toDouble())
+                            .arg(s.start)
+                            .arg(s.end));
     }
     return true;
 }
@@ -491,8 +525,11 @@ void registerTimelineTools(ToolGateway &gateway)
         schema({{"path", str("Absolute path of the media file.")},
                 {"track", integer("Track index. Omit to use the first track of the right kind.")},
                 {"at_seconds", num("Timeline position. Omit to append.")},
-                {"duration_seconds", num("How long it stays on the timeline (stills: any length; video: up to its length). Optional.")},
-                {"mode", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"overwrite", "insert"}}}}},
+                {"duration_seconds",
+                 num("How long it stays on the timeline (stills: any length; video: up to its "
+                     "length). Optional.")},
+                {"mode",
+                 QJsonObject{{"type", "string"}, {"enum", QJsonArray{"overwrite", "insert"}}}}},
                {"path"}),
         true,
         [](const QJsonObject &a) {
@@ -502,22 +539,35 @@ void registerTimelineTools(ToolGateway &gateway)
             QString problem;
             bool audioOnly = false;
             double seconds = 0;
-            const QString xml = mediaClipXml(path, a.value("duration_seconds").toDouble(0), {}, &problem, &audioOnly, &seconds);
+            const QString xml = mediaClipXml(path,
+                                             a.value("duration_seconds").toDouble(0),
+                                             {},
+                                             &problem,
+                                             &audioOnly,
+                                             &seconds);
             if (xml.isEmpty())
                 return err(problem);
-            const int track = ensureTrack(a.contains("track") ? a.value("track").toInt() : -1, audioOnly);
+            const int track = ensureTrack(a.contains("track") ? a.value("track").toInt() : -1,
+                                          audioOnly);
             if (timeline()->isTrackLocked(track))
                 return err(QStringLiteral("Track %1 is locked.").arg(track));
             int clip = -1;
             if (a.contains("at_seconds")) {
                 const int frame = qMax(0, toFrames(a.value("at_seconds").toDouble()));
                 if (a.value("mode").toString() == QLatin1String("insert"))
-                    MAIN.undoStack()->push(new Timeline::InsertCommand(*model(), *timeline()->markersModel(), track, frame, xml, false));
+                    MAIN.undoStack()->push(new Timeline::InsertCommand(*model(),
+                                                                       *timeline()->markersModel(),
+                                                                       track,
+                                                                       frame,
+                                                                       xml,
+                                                                       false));
                 else
-                    MAIN.undoStack()->push(new Timeline::OverwriteCommand(*model(), track, frame, xml, false));
+                    MAIN.undoStack()->push(
+                        new Timeline::OverwriteCommand(*model(), track, frame, xml, false));
                 clip = clipIndexAt(track, frame);
             } else {
-                MAIN.undoStack()->push(new Timeline::AppendCommand(*model(), track, xml, false, false));
+                MAIN.undoStack()->push(
+                    new Timeline::AppendCommand(*model(), track, xml, false, false));
                 auto pl = playlist(track);
                 clip = pl ? pl->count() - 1 : -1;
             }
@@ -546,9 +596,11 @@ void registerTimelineTools(ToolGateway &gateway)
             if (!problem.isEmpty())
                 return err(problem);
             if (!timeline()->split(track, clip, toFrames(a.value("at_seconds").toDouble())))
-                return err(QStringLiteral("at_seconds must be inside the clip (not on its edges)."));
+                return err(
+                    QStringLiteral("at_seconds must be inside the clip (not on its edges)."));
             return QJsonObject{{"ok", true},
-                               {"targets", QJsonArray{clipTarget(track, clip), clipTarget(track, clip + 1)}}};
+                               {"targets",
+                                QJsonArray{clipTarget(track, clip), clipTarget(track, clip + 1)}}};
         });
 
     add("trim_clip",
@@ -576,12 +628,22 @@ void registerTimelineTools(ToolGateway &gateway)
             if (outDelta) {
                 if (!model()->trimClipOutValid(track, clip, outDelta, ripple))
                     return err(QStringLiteral("That end trim is not possible for this clip."));
-                MAIN.undoStack()->push(new Timeline::TrimClipOutCommand(*model(), *markers, track, clip, outDelta, ripple));
+                MAIN.undoStack()->push(new Timeline::TrimClipOutCommand(*model(),
+                                                                        *markers,
+                                                                        track,
+                                                                        clip,
+                                                                        outDelta,
+                                                                        ripple));
             }
             if (inDelta) {
                 if (!model()->trimClipInValid(track, clip, inDelta, ripple))
                     return err(QStringLiteral("That start trim is not possible for this clip."));
-                MAIN.undoStack()->push(new Timeline::TrimClipInCommand(*model(), *markers, track, clip, inDelta, ripple));
+                MAIN.undoStack()->push(new Timeline::TrimClipInCommand(*model(),
+                                                                       *markers,
+                                                                       track,
+                                                                       clip,
+                                                                       inDelta,
+                                                                       ripple));
                 // Without ripple a blank appears before the clip, so it moves one index right.
                 if (!ripple && clip > 0) {
                     auto pl = playlist(track);
@@ -607,7 +669,8 @@ void registerTimelineTools(ToolGateway &gateway)
             if (!problem.isEmpty())
                 return err(problem);
             if (a.value("ripple").toBool(true))
-                MAIN.undoStack()->push(new Timeline::RemoveCommand(*model(), *timeline()->markersModel(), track, clip));
+                MAIN.undoStack()->push(
+                    new Timeline::RemoveCommand(*model(), *timeline()->markersModel(), track, clip));
             else
                 MAIN.undoStack()->push(new Timeline::LiftCommand(*model(), track, clip));
             return QJsonObject{{"ok", true}, {"targets", QJsonArray{}}};
@@ -638,12 +701,15 @@ void registerTimelineTools(ToolGateway &gateway)
             auto info = model()->getClipInfo(track, clip);
             if (!info || !info->producer)
                 return err(QStringLiteral("Can't read that clip."));
-            Mlt::Producer p(MLT.profile(), "xml-string", MLT.XML(info->producer).toUtf8().constData());
+            Mlt::Producer p(MLT.profile(),
+                            "xml-string",
+                            MLT.XML(info->producer).toUtf8().constData());
             p.set_in_and_out(info->frame_in, info->frame_out);
             const QString xml = MLT.XML(&p);
             const int frame = qMax(0, toFrames(a.value("to_seconds").toDouble()));
             MAIN.undoStack()->push(new Timeline::LiftCommand(*model(), track, clip));
-            MAIN.undoStack()->push(new Timeline::OverwriteCommand(*model(), toTrack, frame, xml, false));
+            MAIN.undoStack()->push(
+                new Timeline::OverwriteCommand(*model(), toTrack, frame, xml, false));
             const int newClip = clipIndexAt(toTrack, frame);
             return QJsonObject{{"ok", true},
                                {"track", toTrack},
@@ -652,8 +718,11 @@ void registerTimelineTools(ToolGateway &gateway)
         });
 
     add("fade_in",
-        "Fade a clip in from black (video) or silence (audio) over some seconds. 0 removes the fade.",
-        schema({{"track", integer("Track index.")}, {"clip", integer("Clip index.")}, {"seconds", num("Fade length.")}},
+        "Fade a clip in from black (video) or silence (audio) over some seconds. 0 removes the "
+        "fade.",
+        schema({{"track", integer("Track index.")},
+                {"clip", integer("Clip index.")},
+                {"seconds", num("Fade length.")}},
                {"track", "clip", "seconds"}),
         true,
         [](const QJsonObject &a) {
@@ -661,13 +730,20 @@ void registerTimelineTools(ToolGateway &gateway)
             const QString problem = checkClip(track, clip);
             if (!problem.isEmpty())
                 return err(problem);
-            MAIN.undoStack()->push(new Timeline::FadeInCommand(*model(), track, clip, qMax(0, toFrames(a.value("seconds").toDouble()))));
+            MAIN.undoStack()->push(
+                new Timeline::FadeInCommand(*model(),
+                                            track,
+                                            clip,
+                                            qMax(0, toFrames(a.value("seconds").toDouble()))));
             return QJsonObject{{"ok", true}, {"targets", QJsonArray{clipTarget(track, clip)}}};
         });
 
     add("fade_out",
-        "Fade a clip out to black (video) or silence (audio) over some seconds. 0 removes the fade.",
-        schema({{"track", integer("Track index.")}, {"clip", integer("Clip index.")}, {"seconds", num("Fade length.")}},
+        "Fade a clip out to black (video) or silence (audio) over some seconds. 0 removes the "
+        "fade.",
+        schema({{"track", integer("Track index.")},
+                {"clip", integer("Clip index.")},
+                {"seconds", num("Fade length.")}},
                {"track", "clip", "seconds"}),
         true,
         [](const QJsonObject &a) {
@@ -675,13 +751,19 @@ void registerTimelineTools(ToolGateway &gateway)
             const QString problem = checkClip(track, clip);
             if (!problem.isEmpty())
                 return err(problem);
-            MAIN.undoStack()->push(new Timeline::FadeOutCommand(*model(), track, clip, qMax(0, toFrames(a.value("seconds").toDouble()))));
+            MAIN.undoStack()->push(
+                new Timeline::FadeOutCommand(*model(),
+                                             track,
+                                             clip,
+                                             qMax(0, toFrames(a.value("seconds").toDouble()))));
             return QJsonObject{{"ok", true}, {"targets", QJsonArray{clipTarget(track, clip)}}};
         });
 
     add("set_volume",
         "Set a clip's audio level in dB (0 = unchanged, -6 = about half as loud, +6 louder).",
-        schema({{"track", integer("Track index.")}, {"clip", integer("Clip index.")}, {"db", num("Level in dB, -70 to +24.")}},
+        schema({{"track", integer("Track index.")},
+                {"clip", integer("Clip index.")},
+                {"db", num("Level in dB, -70 to +24.")}},
                {"track", "clip", "db"}),
         true,
         [](const QJsonObject &a) {
@@ -690,7 +772,8 @@ void registerTimelineTools(ToolGateway &gateway)
             if (!problem.isEmpty())
                 return err(problem);
             if (!timeline()->changeGain(track, clip, qBound(-70.0, a.value("db").toDouble(), 24.0)))
-                return err(QStringLiteral("This clip's volume is keyframed; change it in the Filters panel."));
+                return err(QStringLiteral(
+                    "This clip's volume is keyframed; change it in the Filters panel."));
             return QJsonObject{{"ok", true}, {"targets", QJsonArray{clipTarget(track, clip)}}};
         });
 
@@ -700,7 +783,8 @@ void registerTimelineTools(ToolGateway &gateway)
         schema({{"text", str("The words to show.")},
                 {"at_seconds", num("When it appears.")},
                 {"duration_seconds", num("How long it stays. Default 3.")},
-                {"position", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"top", "middle", "bottom"}}}},
+                {"position",
+                 QJsonObject{{"type", "string"}, {"enum", QJsonArray{"top", "middle", "bottom"}}}},
                 {"track", integer("Video track index. Optional.")}},
                {"text", "at_seconds"}),
         true,
@@ -708,17 +792,26 @@ void registerTimelineTools(ToolGateway &gateway)
             const QString text = a.value("text").toString();
             if (text.trimmed().isEmpty())
                 return err(QStringLiteral("Give the text to show."));
-            const QString xml = textCardXml(text, a.value("duration_seconds").toDouble(3.0), a.value("position").toString("bottom"));
+            const QString xml = textCardXml(text,
+                                            a.value("duration_seconds").toDouble(3.0),
+                                            a.value("position").toString("bottom"));
             if (xml.isEmpty())
-                return err(QStringLiteral("Text isn't available in this build (no dynamictext filter)."));
+                return err(
+                    QStringLiteral("Text isn't available in this build (no dynamictext filter)."));
 
-            const int track = a.contains("track") ? a.value("track").toInt() : namedVideoTrack(QStringLiteral("Titles"));
-            if (track < 0 || track >= trackCount() || model()->trackList().at(track).type != VideoTrackType)
+            const int track = a.contains("track") ? a.value("track").toInt()
+                                                  : namedVideoTrack(QStringLiteral("Titles"));
+            if (track < 0 || track >= trackCount()
+                || model()->trackList().at(track).type != VideoTrackType)
                 return err(QStringLiteral("Titles go on a video track."));
             const int frame = qMax(0, toFrames(a.value("at_seconds").toDouble()));
-            MAIN.undoStack()->push(new Timeline::OverwriteCommand(*model(), track, frame, xml, false));
+            MAIN.undoStack()->push(
+                new Timeline::OverwriteCommand(*model(), track, frame, xml, false));
             const int clip = clipIndexAt(track, frame);
-            return QJsonObject{{"ok", true}, {"track", track}, {"clip", clip}, {"targets", QJsonArray{clipTarget(track, clip)}}};
+            return QJsonObject{{"ok", true},
+                               {"track", track},
+                               {"clip", clip},
+                               {"targets", QJsonArray{clipTarget(track, clip)}}};
         });
 
     add("add_marker",
@@ -734,11 +827,15 @@ void registerTimelineTools(ToolGateway &gateway)
             Markers::Marker m;
             m.text = a.value("text").toString();
             m.start = qMax(0, toFrames(a.value("at_seconds").toDouble()));
-            m.end = a.contains("end_seconds") ? qMax(m.start, toFrames(a.value("end_seconds").toDouble())) : m.start;
+            m.end = a.contains("end_seconds")
+                        ? qMax(m.start, toFrames(a.value("end_seconds").toDouble()))
+                        : m.start;
             m.color = QColor(QStringLiteral("#0b7a83"));
             timeline()->markersModel()->append(m);
             return QJsonObject{{"ok", true},
-                               {"targets", QJsonArray{QJsonObject{{"kind", "time"}, {"seconds", toSeconds(m.start)}}}}};
+                               {"targets",
+                                QJsonArray{QJsonObject{{"kind", "time"},
+                                                       {"seconds", toSeconds(m.start)}}}}};
         });
 }
 

@@ -46,15 +46,21 @@ QString thumbnailUrl(const QString &path)
     if (kind == QLatin1String("audio"))
         return QString();
     const QFileInfo fi(path);
-    const QByteArray key = QCryptographicHash::hash((path + fi.lastModified().toString(Qt::ISODate)).toUtf8(),
-                                                    QCryptographicHash::Sha1).toHex();
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + "/oneshot-thumbs";
+    const QByteArray key
+        = QCryptographicHash::hash((path + fi.lastModified().toString(Qt::ISODate)).toUtf8(),
+                                   QCryptographicHash::Sha1)
+              .toHex();
+    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+                        + "/oneshot-thumbs";
     const QString out = dir + "/" + QString::fromLatin1(key) + ".png";
     if (!QFileInfo::exists(out)) {
         QDir().mkpath(dir);
         QImage image;
         if (kind == QLatin1String("image")) {
-            image = QImage(path).scaled(160, 90, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+            image = QImage(path).scaled(160,
+                                        90,
+                                        Qt::KeepAspectRatioByExpanding,
+                                        Qt::SmoothTransformation);
         } else {
             Mlt::Producer p(MLT.profile(), path.toUtf8().constData());
             if (p.is_valid())

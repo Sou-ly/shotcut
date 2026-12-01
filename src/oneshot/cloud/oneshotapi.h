@@ -64,11 +64,13 @@ public:
 
     // POST /v1/generations/estimate: a quote for `requests` (nothing runs). Calls `done` with
     // the quote, or with an error message.
-    void estimate(const QJsonArray &requests, std::function<void(const QJsonObject &quote, const QString &error)> done);
+    void estimate(const QJsonArray &requests,
+                  std::function<void(const QJsonObject &quote, const QString &error)> done);
 
     // Uploads a local file as a reference (POST /v1/uploads, then PUT to the signed URL).
     // Calls `done` with the upload id, or with an error message.
-    void upload(const QString &path, std::function<void(const QString &uploadId, const QString &error)> done);
+    void upload(const QString &path,
+                std::function<void(const QString &uploadId, const QString &error)> done);
 
     // GET /v1/me/usage → usageUpdated(fraction of the 5-hour agent window used, 0..1).
     void fetchUsage();
@@ -82,7 +84,9 @@ signals:
     // The server rejected the saved session (expired or signed out elsewhere).
     void signedOut(const QString &message);
     void generationProgress(const QString &key, const QString &status, double progress);
-    void generationReady(const QString &key, const QString &localPath, const QJsonObject &generation);
+    void generationReady(const QString &key,
+                         const QString &localPath,
+                         const QJsonObject &generation);
     void generationFailed(const QString &key, const QString &message);
     void usageUpdated(double agentWindowUsed, const QJsonObject &usage);
     void agentModelChanged(const QString &modelId);

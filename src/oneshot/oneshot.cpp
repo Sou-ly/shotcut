@@ -19,7 +19,6 @@
 
 #include "Logger.h"
 #include "mcp/mcpserver.h"
-#include "settings.h"
 #include "oneshot/agent/agentdock.h"
 #include "oneshot/cloud/environment.h"
 #include "oneshot/gateway/toolgateway.h"
@@ -30,16 +29,17 @@
 #include "oneshot/ui/mediadock.h"
 #include "oneshot/ui/theme.h"
 #include "oneshot/ui/workspace.h"
+#include "settings.h"
 
 #include <QAction>
+#include <QApplication>
 #include <QCursor>
 #include <QDir>
 #include <QFileInfo>
-#include <QApplication>
-#include <QRandomGenerator>
-#include <QSettings>
 #include <QMainWindow>
 #include <QMenu>
+#include <QRandomGenerator>
+#include <QSettings>
 #include <QTimer>
 
 namespace Oneshot {
@@ -115,12 +115,15 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     auto *storyboardDock = new StoryboardDock(window);
     window->addDockWidget(Qt::BottomDockWidgetArea, storyboardDock);
     storyboardDock->hide();
-    QObject::connect(storyboardDock, &StoryboardDock::hasShotsChanged, storyboardDock, [window, storyboardDock](bool has) {
-        storyboardDock->setProperty("hasShots", has);
-        storyboardDock->setVisible(has);
-        if (has)
-            window->resizeDocks({storyboardDock}, {128}, Qt::Vertical);
-    });
+    QObject::connect(storyboardDock,
+                     &StoryboardDock::hasShotsChanged,
+                     storyboardDock,
+                     [window, storyboardDock](bool has) {
+                         storyboardDock->setProperty("hasShots", has);
+                         storyboardDock->setVisible(has);
+                         if (has)
+                             window->resizeDocks({storyboardDock}, {128}, Qt::Vertical);
+                     });
     auto *media = new MediaDock(window);
     media->setMinimumWidth(240);
     window->addDockWidget(Qt::LeftDockWidgetArea, media);
@@ -152,11 +155,17 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
     window->addAction(inlineAction);
     // ONESHOT_INLINE_AUTORUN="prompt" (+ ONESHOT_INLINE_SELECT="track:clip"): select a clip and
     // run one ⌘K edit after startup, for scripted tests.
-    const QString inlineAutorun = Environment::devTools() ? qEnvironmentVariable("ONESHOT_INLINE_AUTORUN") : QString();
+    const QString inlineAutorun = Environment::devTools()
+                                      ? qEnvironmentVariable("ONESHOT_INLINE_AUTORUN")
+                                      : QString();
     if (!inlineAutorun.isEmpty()) {
-        QTimer::singleShot(qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") > 0 ? qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") : 9000,
-                           window, [inlineAction, inlineEdit, inlineAutorun]() {
-                               const QStringList sel = qEnvironmentVariable("ONESHOT_INLINE_SELECT").split(':');
+        QTimer::singleShot(qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY") > 0
+                               ? qEnvironmentVariableIntValue("ONESHOT_INLINE_DELAY")
+                               : 9000,
+                           window,
+                           [inlineAction, inlineEdit, inlineAutorun]() {
+                               const QStringList sel
+                                   = qEnvironmentVariable("ONESHOT_INLINE_SELECT").split(':');
                                if (sel.size() == 2 && sel[0] == QLatin1String("shot"))
                                    Storyboard::instance().selectShot(sel[1]);
                                else if (sel.size() == 2)
@@ -170,17 +179,21 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
         view->insertAction(view->actions().value(0), inlineAction);
         auto *action = new QAction(QObject::tr("Oneshot Layout"), window);
         action->setShortcut(QKeySequence(Qt::CTRL | Qt::ALT | Qt::Key_0));
-        QObject::connect(action, &QAction::triggered, window, [window, dock]() { applyWorkspace(window, dock); });
+        QObject::connect(action, &QAction::triggered, window, [window, dock]() {
+            applyWorkspace(window, dock);
+        });
         view->insertAction(view->actions().value(0), action);
     }
     // ONESHOT_SNAPSHOT=/path.png saves the window as an image after ONESHOT_SNAPSHOT_DELAY ms
     // (default 9000), for checking the layout without OS screen-recording permission.
-    const QString snapshot = Environment::devTools() ? qEnvironmentVariable("ONESHOT_SNAPSHOT") : QString();
+    const QString snapshot = Environment::devTools() ? qEnvironmentVariable("ONESHOT_SNAPSHOT")
+                                                     : QString();
     if (!snapshot.isEmpty()) {
         const int delay = qEnvironmentVariableIntValue("ONESHOT_SNAPSHOT_DELAY");
         QTimer::singleShot(delay > 0 ? delay : 9000, window, [window, snapshot]() {
             // Floating Oneshot windows (the ⌘K box) are saved next to it as <name>-inline.png.
-            if (auto *box = window->findChild<QWidget *>("OneshotInlineEdit"); box && box->isVisible())
+            if (auto *box = window->findChild<QWidget *>("OneshotInlineEdit");
+                box && box->isVisible())
                 box->grab().save(QString(snapshot).replace(".png", "-inline.png"));
             LOG_INFO() << "Oneshot snapshot" << snapshot << window->grab().save(snapshot);
         });
@@ -191,7 +204,8 @@ QDockWidget *install(QMainWindow *window, Shotcut::Mcp::McpServer *mcp)
 void useBundledMlt(const char *argv0)
 {
     // Called before QApplication exists, so work from argv[0] with plain QDir.
-    QDir dir = QFileInfo(QString::fromLocal8Bit(argv0)).absoluteDir(); // Contents/MacOS or the .exe folder
+    QDir dir = QFileInfo(QString::fromLocal8Bit(argv0))
+                   .absoluteDir(); // Contents/MacOS or the .exe folder
 #ifdef Q_OS_MAC
     const QString plugins = dir.absoluteFilePath("../PlugIns/mlt");
     const QString data = dir.absoluteFilePath("../Resources/mlt");

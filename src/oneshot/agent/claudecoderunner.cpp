@@ -51,11 +51,14 @@ QString ClaudeCodeRunner::executable()
     const QString home = QDir::homePath();
 #ifdef Q_OS_WIN
     const QString appData = qEnvironmentVariable("APPDATA");
-    const QStringList candidates{home + "/.local/bin/claude.exe", home + "/.claude/local/claude.exe",
+    const QStringList candidates{home + "/.local/bin/claude.exe",
+                                 home + "/.claude/local/claude.exe",
                                  appData + "/npm/claude.cmd"};
 #else
-    const QStringList candidates{home + "/.local/bin/claude", home + "/.claude/local/claude",
-                                 QStringLiteral("/opt/homebrew/bin/claude"), QStringLiteral("/usr/local/bin/claude")};
+    const QStringList candidates{home + "/.local/bin/claude",
+                                 home + "/.claude/local/claude",
+                                 QStringLiteral("/opt/homebrew/bin/claude"),
+                                 QStringLiteral("/usr/local/bin/claude")};
 #endif
     for (const QString &candidate : candidates) {
         if (path.isEmpty() && QFileInfo(candidate).isExecutable())
@@ -69,7 +72,9 @@ bool ClaudeCodeRunner::isRunning() const
     return m_process && m_process->state() != QProcess::NotRunning;
 }
 
-void ClaudeCodeRunner::start(const QString &prompt, const QString &systemPrompt, const QString &sessionId)
+void ClaudeCodeRunner::start(const QString &prompt,
+                             const QString &systemPrompt,
+                             const QString &sessionId)
 {
     stop();
     m_buffer.clear();
@@ -78,19 +83,29 @@ void ClaudeCodeRunner::start(const QString &prompt, const QString &systemPrompt,
     m_gotResult = false;
     m_sessionId = sessionId;
 
-    const QJsonObject mcp{{"mcpServers",
-                           QJsonObject{{"oneshot",
-                                        QJsonObject{{"type", "http"},
-                                                    {"url", mcpEndpoint()},
-                                                    {"headers", QJsonObject{{"Authorization", "Bearer " + mcpToken()}}}}}}}};
-    QStringList args{"-p", prompt,
-                     "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+    const QJsonObject mcp{
+        {"mcpServers",
+         QJsonObject{
+             {"oneshot",
+              QJsonObject{{"type", "http"},
+                          {"url", mcpEndpoint()},
+                          {"headers", QJsonObject{{"Authorization", "Bearer " + mcpToken()}}}}}}}};
+    QStringList args{"-p",
+                     prompt,
+                     "--output-format",
+                     "stream-json",
+                     "--verbose",
+                     "--include-partial-messages",
                      // Only this app's tools: no files, no shell.
-                     "--tools", "",
+                     "--tools",
+                     "",
                      "--strict-mcp-config",
-                     "--mcp-config", QString::fromUtf8(QJsonDocument(mcp).toJson(QJsonDocument::Compact)),
-                     "--allowedTools", "mcp__oneshot",
-                     "--append-system-prompt", systemPrompt};
+                     "--mcp-config",
+                     QString::fromUtf8(QJsonDocument(mcp).toJson(QJsonDocument::Compact)),
+                     "--allowedTools",
+                     "mcp__oneshot",
+                     "--append-system-prompt",
+                     systemPrompt};
     if (!sessionId.isEmpty())
         args << "--resume" << sessionId;
 
@@ -112,7 +127,8 @@ void ClaudeCodeRunner::start(const QString &prompt, const QString &systemPrompt,
         if (e == QProcess::FailedToStart)
             emit failed(tr("Couldn't start Claude Code (%1).").arg(executable()));
     });
-    LOG_INFO() << "Claude Code (dev): starting turn" << (sessionId.isEmpty() ? "new session" : sessionId);
+    LOG_INFO() << "Claude Code (dev): starting turn"
+               << (sessionId.isEmpty() ? "new session" : sessionId);
     QString program = executable();
 #ifdef Q_OS_WIN
     // npm installs a .cmd shim, which only runs through cmd.exe.
@@ -152,12 +168,14 @@ void ClaudeCodeRunner::onReadyRead()
         if (type == QLatin1String("stream_event")) {
             const QJsonObject ev = e.value("event").toObject();
             const QJsonObject delta = ev.value("delta").toObject();
-            if (ev.value("type") == QLatin1String("content_block_delta") && delta.value("type") == QLatin1String("text_delta"))
+            if (ev.value("type") == QLatin1String("content_block_delta")
+                && delta.value("type") == QLatin1String("text_delta"))
                 emit textDelta(delta.value("text").toString());
         } else if (type == QLatin1String("result")) {
             m_gotResult = true;
             m_result = e.value("result").toString();
-            if (e.value("is_error").toBool() || e.value("subtype").toString() != QLatin1String("success"))
+            if (e.value("is_error").toBool()
+                || e.value("subtype").toString() != QLatin1String("success"))
                 m_error = m_result.isEmpty() ? e.value("subtype").toString() : m_result;
         }
     }
@@ -171,7 +189,9 @@ void ClaudeCodeRunner::onFinished(int exitCode)
     else if (m_gotResult)
         emit finished(m_result, m_sessionId);
     else
-        emit failed(tr("Claude Code exited (%1): %2").arg(exitCode).arg(QString::fromUtf8(m_process->readAllStandardError()).left(300)));
+        emit failed(tr("Claude Code exited (%1): %2")
+                        .arg(exitCode)
+                        .arg(QString::fromUtf8(m_process->readAllStandardError()).left(300)));
     m_process->deleteLater();
     m_process = nullptr;
 }

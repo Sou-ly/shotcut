@@ -73,7 +73,9 @@ QString version()
 
 QByteArray userAgent()
 {
-    return QStringLiteral("Oneshot/%1 (%2; %3)").arg(version(), QSysInfo::prettyProductName(), name()).toUtf8();
+    return QStringLiteral("Oneshot/%1 (%2; %3)")
+        .arg(version(), QSysInfo::prettyProductName(), name())
+        .toUtf8();
 }
 
 } // namespace Oneshot::Environment

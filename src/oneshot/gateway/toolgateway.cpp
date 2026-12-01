@@ -35,7 +35,8 @@ QJsonArray targetsFromArguments(const QJsonObject &a)
     if (a.contains("shot"))
         targets.append(QJsonObject{{"kind", "shot"}, {"shot", a.value("shot")}});
     if (a.contains("track") && a.contains("clip")) {
-        targets.append(QJsonObject{{"kind", "clip"}, {"track", a.value("track")}, {"clip", a.value("clip")}});
+        targets.append(
+            QJsonObject{{"kind", "clip"}, {"track", a.value("track")}, {"clip", a.value("clip")}});
     } else if (a.contains("track")) {
         targets.append(QJsonObject{{"kind", "track"}, {"track", a.value("track")}});
     }
@@ -59,7 +60,8 @@ QString describe(const QString &tool, const QJsonObject &a)
     const QString clip = QStringLiteral("clip %1").arg(a.value("clip").toInt());
     if (tool == QLatin1String("add_clip"))
         return QStringLiteral("add %1").arg(QFileInfo(a.value("path").toString()).fileName())
-               + (a.contains("at_seconds") ? QStringLiteral(" at ") + secs(a.value("at_seconds")) : QString());
+               + (a.contains("at_seconds") ? QStringLiteral(" at ") + secs(a.value("at_seconds"))
+                                           : QString());
     if (tool == QLatin1String("split_clip"))
         return QStringLiteral("split %1 at %2").arg(clip, secs(a.value("at_seconds")));
     if (tool == QLatin1String("trim_clip")) {
@@ -71,11 +73,13 @@ QString describe(const QString &tool, const QJsonObject &a)
         return QStringLiteral("trim %1 %2").arg(clip, parts.join(", "));
     }
     if (tool == QLatin1String("remove_clip"))
-        return QStringLiteral("remove %1").arg(clip) + (a.value("ripple").toBool(true) ? QStringLiteral(", close gap") : QString());
+        return QStringLiteral("remove %1").arg(clip)
+               + (a.value("ripple").toBool(true) ? QStringLiteral(", close gap") : QString());
     if (tool == QLatin1String("move_clip"))
         return QStringLiteral("move %1 to %2").arg(clip, secs(a.value("to_seconds")));
     if (tool == QLatin1String("add_marker"))
-        return QStringLiteral("marker “%1” at %2").arg(a.value("text").toString(), secs(a.value("at_seconds")));
+        return QStringLiteral("marker “%1” at %2")
+            .arg(a.value("text").toString(), secs(a.value("at_seconds")));
     const QString shot = a.value("shot").toString();
     if (tool == QLatin1String("create_storyboard"))
         return QStringLiteral("storyboard of %1 shots").arg(a.value("shots").toArray().size());
@@ -84,19 +88,25 @@ QString describe(const QString &tool, const QJsonObject &a)
     if (tool == QLatin1String("generate_keyframe"))
         return QStringLiteral("%1 keyframe for %2").arg(a.value("which").toString("start"), shot);
     if (tool == QLatin1String("set_reference"))
-        return QStringLiteral("reference for %1 · %2").arg(shot, QFileInfo(a.value("path").toString()).fileName());
+        return QStringLiteral("reference for %1 · %2")
+            .arg(shot, QFileInfo(a.value("path").toString()).fileName());
     if (tool == QLatin1String("generate_shot"))
         return QStringLiteral("%1 %2").arg(a.value("quality").toString("draft"), shot);
     if (tool == QLatin1String("choose_take"))
         return QStringLiteral("take %1 for %2").arg(a.value("take").toInt()).arg(shot);
     if (tool == QLatin1String("fade_in") || tool == QLatin1String("fade_out"))
-        return QStringLiteral("%1 %2 %3").arg(tool == QLatin1String("fade_in") ? "fade in" : "fade out", clip, secs(a.value("seconds")));
+        return QStringLiteral("%1 %2 %3")
+            .arg(tool == QLatin1String("fade_in") ? "fade in" : "fade out",
+                 clip,
+                 secs(a.value("seconds")));
     if (tool == QLatin1String("set_volume"))
         return QStringLiteral("volume %1 %2 dB").arg(clip).arg(a.value("db").toDouble());
     if (tool == QLatin1String("add_title"))
-        return QStringLiteral("title “%1” at %2").arg(a.value("text").toString().left(40), secs(a.value("at_seconds")));
+        return QStringLiteral("title “%1” at %2")
+            .arg(a.value("text").toString().left(40), secs(a.value("at_seconds")));
     if (tool == QLatin1String("generate_media"))
-        return QStringLiteral("generate %1 · “%2”").arg(a.value("kind").toString(), a.value("prompt").toString().left(40));
+        return QStringLiteral("generate %1 · “%2”")
+            .arg(a.value("kind").toString(), a.value("prompt").toString().left(40));
 
     QStringList parts{tool};
     for (auto it = a.begin(); it != a.end(); ++it) {
@@ -137,7 +147,10 @@ ToolGateway::ToolGateway(QObject *parent)
 void ToolGateway::touchExternalTurn(const QString &actor)
 {
     if (!inTurn()) {
-        beginTurn(QStringLiteral("x_%1").arg(++m_externalTurns), actor, mode(), tr("%1 edits").arg(actor));
+        beginTurn(QStringLiteral("x_%1").arg(++m_externalTurns),
+                  actor,
+                  mode(),
+                  tr("%1 edits").arg(actor));
         m_externalTurn = true;
     }
     if (m_externalTurn)
@@ -223,7 +236,8 @@ QJsonObject ToolGateway::call(const QString &actor,
     if (tool.writes && inTurn() && !m_scope.isEmpty() && m_scopeChecker) {
         QString why;
         if (!m_scopeChecker(name, arguments, m_scope, &why))
-            return fail(tr("Outside the selection (%1): %2 Tell the user what else would need to change instead of doing it.")
+            return fail(tr("Outside the selection (%1): %2 Tell the user what else would need to "
+                           "change instead of doing it.")
                             .arg(m_scope.label, why));
     }
 
@@ -264,7 +278,11 @@ QJsonObject ToolGateway::call(const QString &actor,
     return result;
 }
 
-void ToolGateway::beginTurn(const QString &turnId, const QString &actor, Policy policy, const QString &title, const Scope &scope)
+void ToolGateway::beginTurn(const QString &turnId,
+                            const QString &actor,
+                            Policy policy,
+                            const QString &title,
+                            const Scope &scope)
 {
     if (inTurn())
         endTurn();
@@ -298,10 +316,20 @@ void ToolGateway::endTurn()
         m_pendingTurn = turn;
         m_pendingActor = m_turnActor;
         m_pendingUndoIndex = MAIN.undoStack()->index();
-        post(ActivityEvent::Pending, m_turnActor, QString(), {}, tr("%n change(s) waiting for review", nullptr, m_turnWrites), turn);
+        post(ActivityEvent::Pending,
+             m_turnActor,
+             QString(),
+             {},
+             tr("%n change(s) waiting for review", nullptr, m_turnWrites),
+             turn);
         emit pendingChanged();
     } else {
-        post(ActivityEvent::Committed, m_turnActor, QString(), {}, tr("%n change(s) committed", nullptr, m_turnWrites), turn);
+        post(ActivityEvent::Committed,
+             m_turnActor,
+             QString(),
+             {},
+             tr("%n change(s) committed", nullptr, m_turnWrites),
+             turn);
     }
 }
 
@@ -325,7 +353,12 @@ bool ToolGateway::rejectPending(QString *error)
         return false;
     }
     stack->undo();
-    post(ActivityEvent::Rejected, m_pendingActor, QString(), {}, tr("Rejected and undone"), m_pendingTurn);
+    post(ActivityEvent::Rejected,
+         m_pendingActor,
+         QString(),
+         {},
+         tr("Rejected and undone"),
+         m_pendingTurn);
     m_pendingTurn.clear();
     emit pendingChanged();
     return true;

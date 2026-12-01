@@ -33,7 +33,7 @@ class ToolGateway;
 // generation"): planned → keyframed → drafted → final.
 struct Shot
 {
-    QString id;     // "s1", "s2", ...
+    QString id; // "s1", "s2", ...
     QString title;
     QString prompt; // what happens in the shot
     double duration = 4;

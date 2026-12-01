@@ -142,8 +142,8 @@ private:
     ClaudeCodeRunner *m_claudeCode = nullptr;
     QString m_claudeSession; // Claude Code session id, so turns continue one conversation
     QList<Coproducer::ChatMessage> m_history; // without the system prompt
-    QVariantList m_messages; // {kind: user|assistant|error|info, text}
-    QVariantList m_plan;     // {text, status: done|active|todo}
+    QVariantList m_messages;                  // {kind: user|assistant|error|info, text}
+    QVariantList m_plan;                      // {text, status: done|active|todo}
     QVariantList m_activity; // {seq, status: working|done|failed|pending, where, label, detail, job}
     QList<Coproducer::ToolCall> m_queuedCalls;
     QString m_streaming;

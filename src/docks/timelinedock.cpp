@@ -17,7 +17,6 @@
 
 #include "timelinedock.h"
 
-#include "oneshot/gateway/presence.h"
 #include "Logger.h"
 #include "abstractproducerwidget.h"
 #include "actions.h"
@@ -32,6 +31,7 @@
 #include "mainwindow.h"
 #include "models/audiolevelstask.h"
 #include "models/multitrackmodel.h"
+#include "oneshot/gateway/presence.h"
 #include "proxymanager.h"
 #include "qmltypes/qmlapplication.h"
 #include "qmltypes/qmlutilities.h"

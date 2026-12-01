@@ -108,7 +108,9 @@ void InlineEdit::open(const Scope &scope, const QPoint &anchor)
 void InlineEdit::fitHeight(int h)
 {
     // Sit just above the anchor, inside the screen.
-    const QRect screen = (QGuiApplication::screenAt(m_anchor) ? QGuiApplication::screenAt(m_anchor) : QGuiApplication::primaryScreen())->availableGeometry();
+    const QRect screen = (QGuiApplication::screenAt(m_anchor) ? QGuiApplication::screenAt(m_anchor)
+                                                              : QGuiApplication::primaryScreen())
+                             ->availableGeometry();
     const int height = qMax(60, h);
     int x = qBound(screen.left() + 8, m_anchor.x() - kWidth / 2, screen.right() - kWidth - 8);
     int y = qBound(screen.top() + 8, m_anchor.y() - height - 10, screen.bottom() - height - 8);

@@ -33,12 +33,12 @@ struct ActivityEvent
     enum Phase { Intent, Applied, Pending, Committed, Rejected, Failed };
 
     quint64 seq = 0;
-    QString turn;     // agent turn id, e.g. "t_3"; empty for one-off calls
-    QString actor;    // "Oneshot agent", "Claude Code · mcp", ...
+    QString turn;  // agent turn id, e.g. "t_3"; empty for one-off calls
+    QString actor; // "Oneshot agent", "Claude Code · mcp", ...
     Phase phase = Intent;
-    QString tool;     // tool name
+    QString tool;       // tool name
     QJsonArray targets; // [{kind: "clip", track: 0, clip: 2}, {kind: "time", seconds: 4.5}]
-    QString summary;  // one line for the activity feed
+    QString summary;    // one line for the activity feed
     QDateTime at;
 
     static QString phaseName(Phase p);

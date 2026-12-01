@@ -32,10 +32,10 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDesktopServices>
-#include <QImage>
 #include <QDir>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QImage>
 #include <QJsonObject>
 #include <QQmlContext>
 #include <QQuickWidget>
@@ -48,10 +48,9 @@ namespace Oneshot {
 
 namespace {
 
-const QStringList kMediaSuffixes{"mp4", "mov", "m4v", "mkv", "webm", "avi", "mxf", "mts",
-                                 "wav", "mp3", "aac", "m4a", "flac", "ogg", "opus",
-                                 "png", "jpg", "jpeg", "webp", "gif", "tif", "tiff", "bmp"};
-
+const QStringList kMediaSuffixes{"mp4", "mov",  "m4v",  "mkv", "webm", "avi",  "mxf",  "mts",
+                                 "wav", "mp3",  "aac",  "m4a", "flac", "ogg",  "opus", "png",
+                                 "jpg", "jpeg", "webp", "gif", "tif",  "tiff", "bmp"};
 
 QString clock(double seconds)
 {
@@ -77,7 +76,8 @@ QString MediaDock::projectDir()
     const QString project = MAIN.fileName();
     if (!project.isEmpty())
         return QFileInfo(project).absolutePath();
-    return QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + QStringLiteral("/Oneshot");
+    return QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)
+           + QStringLiteral("/Oneshot");
 }
 
 MediaDock::MediaDock(QWidget *parent)
@@ -98,13 +98,16 @@ MediaDock::MediaDock(QWidget *parent)
     auto poke = [this]() { m_debounce->start(); };
     connect(&ActivityBus::instance(), &ActivityBus::posted, this, poke);
     auto &api = OneshotApi::instance();
-    connect(&api, &OneshotApi::generationProgress, this, [this](const QString &key, const QString &status, double progress) {
-        auto job = m_jobs.value(key);
-        job["status"] = status;
-        job["progress"] = progress;
-        m_jobs.insert(key, job);
-        m_debounce->start();
-    });
+    connect(&api,
+            &OneshotApi::generationProgress,
+            this,
+            [this](const QString &key, const QString &status, double progress) {
+                auto job = m_jobs.value(key);
+                job["status"] = status;
+                job["progress"] = progress;
+                m_jobs.insert(key, job);
+                m_debounce->start();
+            });
     connect(&api, &OneshotApi::generationReady, this, [this](const QString &key) {
         m_jobs.remove(key);
         m_debounce->start();
@@ -122,7 +125,9 @@ MediaDock::MediaDock(QWidget *parent)
     // Built inside MainWindow's constructor: load QML and read MAIN one tick later.
     QTimer::singleShot(0, this, [this]() {
         if (auto *timeline = MAIN.timelineDock())
-            connect(timeline->model(), &MultitrackModel::modified, this, [this]() { m_debounce->start(); });
+            connect(timeline->model(), &MultitrackModel::modified, this, [this]() {
+                m_debounce->start();
+            });
         refresh();
         QDir dir = QmlUtilities::qmlDir();
         dir.cd("views");
@@ -172,7 +177,8 @@ void MediaDock::refresh()
     if (auto *timeline = MAIN.timelineDock()) {
         auto *model = timeline->model();
         for (int t = 0; model->tractor() && t < model->trackList().size(); ++t) {
-            std::unique_ptr<Mlt::Producer> track(model->tractor()->track(model->trackList().at(t).mlt_index));
+            std::unique_ptr<Mlt::Producer> track(
+                model->tractor()->track(model->trackList().at(t).mlt_index));
             if (!track || !track->is_valid())
                 continue;
             Mlt::Playlist playlist(*track);
@@ -208,9 +214,15 @@ void MediaDock::refresh()
     for (auto it = m_jobs.cbegin(); it != m_jobs.cend(); ++it) {
         const auto job = it.value();
         m_generated.append(QVariantMap{{"path", QString()},
-                                       {"name", job.value("status").toString() == QLatin1String("running") ? tr("generating") : tr("queued")},
+                                       {"name",
+                                        job.value("status").toString() == QLatin1String("running")
+                                            ? tr("generating")
+                                            : tr("queued")},
                                        {"kind", "pending"},
-                                       {"detail", QStringLiteral("%1 · %2%").arg(job.value("status").toString()).arg(int(job.value("progress").toDouble() * 100))},
+                                       {"detail",
+                                        QStringLiteral("%1 · %2%")
+                                            .arg(job.value("status").toString())
+                                            .arg(int(job.value("progress").toDouble() * 100))},
                                        {"ai", true},
                                        {"pending", true}});
     }
@@ -236,8 +248,10 @@ void MediaDock::addToTimeline(const QString &path)
 
 void MediaDock::importFiles()
 {
-    const QStringList files = QFileDialog::getOpenFileNames(this, tr("Import media"),
-                                                            QStandardPaths::writableLocation(QStandardPaths::MoviesLocation));
+    const QStringList files = QFileDialog::getOpenFileNames(this,
+                                                            tr("Import media"),
+                                                            QStandardPaths::writableLocation(
+                                                                QStandardPaths::MoviesLocation));
     for (const auto &f : files) {
         if (!m_imported.contains(f))
             m_imported << f;

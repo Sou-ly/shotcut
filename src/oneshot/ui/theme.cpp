@@ -105,8 +105,15 @@ void applyTheme()
         #OneshotTopBar QProgressBar { background: %2; border: 0; border-radius: 3px; }
         #OneshotTopBar QProgressBar::chunk { background: %11; border-radius: 3px; }
     )")
-                            .arg(bg.name(), line.name(), raised.name(), text.name(), line2.name(),
-                                 muted.name(), panel.name(), monoFontFamily(), accent.name())
+                            .arg(bg.name(),
+                                 line.name(),
+                                 raised.name(),
+                                 text.name(),
+                                 line2.name(),
+                                 muted.name(),
+                                 panel.name(),
+                                 monoFontFamily(),
+                                 accent.name())
                             .arg(accentInk.name(), link.name()));
 }
 

@@ -26,19 +26,19 @@ namespace Oneshot {
 // Design tokens from docs/design/mockups/main.html (oneshot-cloud). One place, so the
 // widgets, the QML panel and the palette agree.
 namespace Theme {
-inline const QColor bg{"#0d0f13"};       // window background
-inline const QColor panel{"#12151b"};    // side panels, top bar
-inline const QColor raised{"#1c212b"};   // user bubble, selected tab
+inline const QColor bg{"#0d0f13"};        // window background
+inline const QColor panel{"#12151b"};     // side panels, top bar
+inline const QColor raised{"#1c212b"};    // user bubble, selected tab
 inline const QColor selection{"#2a3a55"}; // ordinary selection (not the agent)
-inline const QColor line{"#232833"};     // separators
-inline const QColor line2{"#2a303c"};    // control borders
+inline const QColor line{"#232833"};      // separators
+inline const QColor line2{"#2a303c"};     // control borders
 inline const QColor text{"#e7e9ee"};
 inline const QColor muted{"#8a93a3"};
 inline const QColor faint{"#6f7889"};
-inline const QColor accent{"#f5a524"};   // the agent's colour: mode, working, live
+inline const QColor accent{"#f5a524"}; // the agent's colour: mode, working, live
 inline const QColor accentText{"#f5b041"};
 inline const QColor accentInk{"#1a1206"}; // text on accent
-inline const QColor link{"#7aa7ff"};     // @mentions, usage meter
+inline const QColor link{"#7aa7ff"};      // @mentions, usage meter
 inline const QColor chipBg{"#1c2740"};
 inline const QColor chipText{"#9fbcff"};
 inline const QColor good{"#7fd1a8"};

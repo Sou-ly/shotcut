@@ -67,7 +67,8 @@ StoryboardDock::StoryboardDock(QWidget *parent)
             connect(timeline, &TimelineDock::selectionChanged, this, [timeline]() {
                 // Only the user's own clicks count; agent edits and layouts also select clips.
                 auto &sb = Storyboard::instance();
-                if (!timeline->selection().isEmpty() && !ToolGateway::instance().inTurn() && !sb.isLayingOut())
+                if (!timeline->selection().isEmpty() && !ToolGateway::instance().inTurn()
+                    && !sb.isLayingOut())
                     sb.selectShot(QString());
             });
         }

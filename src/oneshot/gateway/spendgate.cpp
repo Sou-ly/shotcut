@@ -66,13 +66,18 @@ QString SpendGate::describe(const QJsonObject &quote)
         line += tr(" · draft quality");
     const double pct = total.value("poolFraction").toDouble() * 100;
     if (pct > 0)
-        line += tr(" · %1% of your monthly media").arg(pct < 10 ? QString::number(pct, 'f', 1) : QString::number(qRound(pct)));
+        line += tr(" · %1% of your monthly media")
+                    .arg(pct < 10 ? QString::number(pct, 'f', 1) : QString::number(qRound(pct)));
     if (total.value("overageUsd").toDouble() > 0)
-        line += tr(" · $%1 pay-as-you-go").arg(QString::number(total.value("overageUsd").toDouble(), 'f', 2));
+        line += tr(" · $%1 pay-as-you-go")
+                    .arg(QString::number(total.value("overageUsd").toDouble(), 'f', 2));
     return line;
 }
 
-bool SpendGate::approve(const QString &actor, const QString &summary, const QJsonArray &requests, QString *why)
+bool SpendGate::approve(const QString &actor,
+                        const QString &summary,
+                        const QJsonArray &requests,
+                        QString *why)
 {
     // 1. Quote.
     // The reply may arrive after a timeout: keep its state in shared storage, not on the stack.
@@ -104,14 +109,19 @@ bool SpendGate::approve(const QString &actor, const QString &summary, const QJso
     const QString detail = describe(quote);
     if (total.value("blocked").toBool()) {
         if (why)
-            *why = tr("Your plan can't cover this right now (%1). Turn on pay-as-you-go, use the relaxed queue, or generate less.").arg(detail);
+            *why = tr("Your plan can't cover this right now (%1). Turn on pay-as-you-go, use the "
+                      "relaxed queue, or generate less.")
+                       .arg(detail);
         return false;
     }
 
     // 2. Small enough to go ahead on its own?
     const bool overage = total.value("overageUsd").toDouble() > 0;
     const bool yolo = ToolGateway::instance().mode() == Policy::Oneshot;
-    const double limit = QSettings().value(yolo ? "oneshot/spendOneshotBudget" : "oneshot/spendAutoApprove", yolo ? 0.10 : 0.02).toDouble();
+    const double limit = QSettings()
+                             .value(yolo ? "oneshot/spendOneshotBudget" : "oneshot/spendAutoApprove",
+                                    yolo ? 0.10 : 0.02)
+                             .toDouble();
     if (!overage && total.value("poolFraction").toDouble() <= limit) {
         LOG_INFO() << "Spend auto-approved:" << summary << detail;
         return true;
@@ -124,7 +134,11 @@ bool SpendGate::approve(const QString &actor, const QString &summary, const QJso
         return false;
     }
     const int id = ++m_nextId;
-    m_pending = QVariantMap{{"id", id}, {"actor", actor}, {"summary", summary}, {"detail", detail}, {"overage", overage}};
+    m_pending = QVariantMap{{"id", id},
+                            {"actor", actor},
+                            {"summary", summary},
+                            {"detail", detail},
+                            {"overage", overage}};
     m_answer = false;
     emit pendingChanged();
     QEventLoop loop;
@@ -137,7 +151,9 @@ bool SpendGate::approve(const QString &actor, const QString &summary, const QJso
     emit pendingChanged();
     LOG_INFO() << "Spend" << (approved ? "approved:" : "declined:") << summary << detail;
     if (!approved && why)
-        *why = tr("The user declined this spend (%1). Suggest a cheaper way, e.g. keyframes or drafts first.").arg(detail);
+        *why = tr("The user declined this spend (%1). Suggest a cheaper way, e.g. keyframes or "
+                  "drafts first.")
+                   .arg(detail);
     return approved;
 }
 

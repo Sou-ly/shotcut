@@ -44,13 +44,20 @@ Scope selectionScope();
 
 // Clip XML for a media file, `seconds` long (0 = its own length; stills get Shotcut's default),
 // optionally tagged with a property (e.g. {"oneshot:shot", id}). Empty on failure (*error).
-QString mediaClipXml(const QString &path, double seconds, const QPair<QString, QString> &tag = {},
-                     QString *error = nullptr, bool *audioOnly = nullptr, double *length = nullptr);
+QString mediaClipXml(const QString &path,
+                     double seconds,
+                     const QPair<QString, QString> &tag = {},
+                     QString *error = nullptr,
+                     bool *audioOnly = nullptr,
+                     double *length = nullptr);
 
 // Clip XML for on-screen text (Shotcut's Text look) over `background` ("#00000000" = clear).
 // Empty when this build has no dynamictext filter.
-QString textCardXml(const QString &text, double seconds, const QString &position = QStringLiteral("bottom"),
-                    const QString &background = QStringLiteral("#00000000"), const QPair<QString, QString> &tag = {});
+QString textCardXml(const QString &text,
+                    double seconds,
+                    const QString &position = QStringLiteral("bottom"),
+                    const QString &background = QStringLiteral("#00000000"),
+                    const QPair<QString, QString> &tag = {});
 
 // Index of the video track called `name`, created (undoably) when missing.
 int namedVideoTrack(const QString &name);

@@ -45,7 +45,10 @@ public:
 
     // Gets a quote for `requests` and decides; may wait for the user. Runs a local event
     // loop while waiting, so the UI stays live. Returns true to go ahead; otherwise *why.
-    bool approve(const QString &actor, const QString &summary, const QJsonArray &requests, QString *why);
+    bool approve(const QString &actor,
+                 const QString &summary,
+                 const QJsonArray &requests,
+                 QString *why);
 
     // The card waiting for an answer (empty when none): {id, actor, summary, detail, overage}.
     QVariantMap pending() const { return m_pending; }

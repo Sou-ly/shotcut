@@ -22,13 +22,13 @@
 #include "docks/timelinedock.h"
 #include "mainwindow.h"
 #include "models/multitrackmodel.h"
+#include "oneshot/agent/claudecoderunner.h"
 #include "oneshot/cloud/environment.h"
 #include "oneshot/cloud/oneshotapi.h"
 #include "oneshot/gateway/spendgate.h"
 #include "oneshot/gateway/toolgateway.h"
-#include "oneshot/storyboard/storyboard.h"
-#include "oneshot/agent/claudecoderunner.h"
 #include "oneshot/oneshot.h"
+#include "oneshot/storyboard/storyboard.h"
 #include "oneshot/tools/timelinetools.h"
 #include "oneshot/ui/theme.h"
 #include "qmltypes/qmlutilities.h"
@@ -78,17 +78,31 @@ QString generatedDir()
     const QString project = MAIN.fileName();
     if (!project.isEmpty())
         return QFileInfo(project).absolutePath() + QStringLiteral("/generated");
-    return QStandardPaths::writableLocation(QStandardPaths::MoviesLocation) + QStringLiteral("/Oneshot/generated");
+    return QStandardPaths::writableLocation(QStandardPaths::MoviesLocation)
+           + QStringLiteral("/Oneshot/generated");
 }
 
 QVariantMap themeMap()
 {
     using namespace Theme;
-    return QVariantMap{{"bg", bg}, {"panel", panel}, {"raised", raised}, {"line", line}, {"line2", line2},
-                       {"text", text}, {"muted", muted}, {"faint", faint}, {"accent", accent},
-                       {"accentText", accentText}, {"accentInk", accentInk}, {"link", link},
-                       {"chipBg", chipBg}, {"chipText", chipText}, {"good", good}, {"bad", bad},
-                       {"font", uiFontFamily()}, {"mono", monoFontFamily()}};
+    return QVariantMap{{"bg", bg},
+                       {"panel", panel},
+                       {"raised", raised},
+                       {"line", line},
+                       {"line2", line2},
+                       {"text", text},
+                       {"muted", muted},
+                       {"faint", faint},
+                       {"accent", accent},
+                       {"accentText", accentText},
+                       {"accentInk", accentInk},
+                       {"link", link},
+                       {"chipBg", chipBg},
+                       {"chipText", chipText},
+                       {"good", good},
+                       {"bad", bad},
+                       {"font", uiFontFamily()},
+                       {"mono", monoFontFamily()}};
 }
 
 // "@interview_A" mentions in blue, as in the mockup.
@@ -96,7 +110,8 @@ QString userHtml(const QString &text)
 {
     QString html = text.toHtmlEscaped().replace('\n', "<br>");
     static const QRegularExpression mention(QStringLiteral("(@[\\w.\\-]+)"));
-    return html.replace(mention, QStringLiteral("<span style='color:%1'>\\1</span>").arg(Theme::link.name()));
+    return html.replace(mention,
+                        QStringLiteral("<span style='color:%1'>\\1</span>").arg(Theme::link.name()));
 }
 
 } // namespace
@@ -114,14 +129,19 @@ void AgentDock::registerAgentTools()
     plan.definition.parameters = QJsonObject{
         {"type", "object"},
         {"properties",
-         QJsonObject{{"steps",
-                      QJsonObject{{"type", "array"},
-                                  {"items",
-                                   QJsonObject{{"type", "object"},
-                                               {"properties",
-                                                QJsonObject{{"text", QJsonObject{{"type", "string"}}},
-                                                            {"status", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"done", "active", "todo"}}}}}},
-                                               {"required", QJsonArray{"text", "status"}}}}}}}},
+         QJsonObject{
+             {"steps",
+              QJsonObject{
+                  {"type", "array"},
+                  {"items",
+                   QJsonObject{{"type", "object"},
+                               {"properties",
+                                QJsonObject{{"text", QJsonObject{{"type", "string"}}},
+                                            {"status",
+                                             QJsonObject{{"type", "string"},
+                                                         {"enum",
+                                                          QJsonArray{"done", "active", "todo"}}}}}},
+                               {"required", QJsonArray{"text", "status"}}}}}}}},
         {"required", QJsonArray{"steps"}}};
     plan.definition.handler = [](const QJsonObject &a) -> QJsonObject {
         if (s_instance) {
@@ -142,12 +162,19 @@ void AgentDock::registerAgentTools()
     gen.definition.parameters = QJsonObject{
         {"type", "object"},
         {"properties",
-         QJsonObject{{"kind", QJsonObject{{"type", "string"}, {"enum", QJsonArray{"image", "video", "music", "voice", "sfx"}}}},
-                     {"prompt", QJsonObject{{"type", "string"}, {"description", "What to make."}}},
-                     {"text", QJsonObject{{"type", "string"}, {"description", "Voice only: the words to speak."}}},
-                     {"duration_seconds", QJsonObject{{"type", "number"}, {"description", "Length for video, music or sfx."}}},
-                     {"track", QJsonObject{{"type", "integer"}, {"description", "Track for the result. Optional."}}},
-                     {"at_seconds", QJsonObject{{"type", "number"}, {"description", "Timeline position. Optional."}}}}},
+         QJsonObject{
+             {"kind",
+              QJsonObject{{"type", "string"},
+                          {"enum", QJsonArray{"image", "video", "music", "voice", "sfx"}}}},
+             {"prompt", QJsonObject{{"type", "string"}, {"description", "What to make."}}},
+             {"text",
+              QJsonObject{{"type", "string"}, {"description", "Voice only: the words to speak."}}},
+             {"duration_seconds",
+              QJsonObject{{"type", "number"}, {"description", "Length for video, music or sfx."}}},
+             {"track",
+              QJsonObject{{"type", "integer"}, {"description", "Track for the result. Optional."}}},
+             {"at_seconds",
+              QJsonObject{{"type", "number"}, {"description", "Timeline position. Optional."}}}}},
         {"required", QJsonArray{"kind", "prompt"}}};
     gen.definition.handler = [](const QJsonObject &a) -> QJsonObject {
         auto &api = OneshotApi::instance();
@@ -155,7 +182,8 @@ void AgentDock::registerAgentTools()
             return QJsonObject{{"error", "Not signed in to Oneshot Cloud."}};
         const QString kind = a.value("kind").toString();
         QJsonObject params;
-        if (a.contains("duration_seconds") && kind != QLatin1String("image") && kind != QLatin1String("voice"))
+        if (a.contains("duration_seconds") && kind != QLatin1String("image")
+            && kind != QLatin1String("voice"))
             params["durationSec"] = a.value("duration_seconds").toDouble();
         if (kind == QLatin1String("voice"))
             params["text"] = a.value("text").toString(a.value("prompt").toString());
@@ -166,9 +194,12 @@ void AgentDock::registerAgentTools()
         // Nothing paid runs without fitting the auto-approve threshold or the user's OK.
         auto &gw = ToolGateway::instance();
         QString why;
-        if (!SpendGate::instance().approve(gw.inTurn() ? gw.turnActor() : QObject::tr("External agent"),
-                                           QObject::tr("Generate %1 · “%2”").arg(kind, a.value("prompt").toString().left(60)),
-                                           QJsonArray{request}, &why))
+        if (!SpendGate::instance().approve(gw.inTurn() ? gw.turnActor()
+                                                       : QObject::tr("External agent"),
+                                           QObject::tr("Generate %1 · “%2”")
+                                               .arg(kind, a.value("prompt").toString().left(60)),
+                                           QJsonArray{request},
+                                           &why))
             return QJsonObject{{"error", why}};
         const QString key = api.submitGeneration(request, generatedDir());
         // When the file arrives, place it through the gateway like any other edit.
@@ -178,31 +209,41 @@ void AgentDock::registerAgentTools()
         if (a.contains("at_seconds"))
             place["at_seconds"] = a.value("at_seconds");
         auto *ctx = new QObject(&api);
-        QObject::connect(&api, &OneshotApi::generationReady, ctx,
-                         [ctx, key, place](const QString &k, const QString &path, const QJsonObject &) {
+        QObject::connect(&api,
+                         &OneshotApi::generationReady,
+                         ctx,
+                         [ctx, key, place](const QString &k,
+                                           const QString &path,
+                                           const QJsonObject &) {
                              if (k != key)
                                  return;
                              QJsonObject args = place;
                              args["path"] = path;
-                             ToolGateway::instance().call(QStringLiteral("Oneshot generation"), QStringLiteral("add_clip"), args);
+                             ToolGateway::instance().call(QStringLiteral("Oneshot generation"),
+                                                          QStringLiteral("add_clip"),
+                                                          args);
                              ctx->deleteLater();
                          });
-        QObject::connect(&api, &OneshotApi::generationFailed, ctx, [ctx, key](const QString &k, const QString &message) {
-            if (k != key)
-                return;
-            ActivityEvent e;
-            e.phase = ActivityEvent::Failed;
-            e.actor = QStringLiteral("Oneshot generation");
-            e.tool = QStringLiteral("generate_media");
-            e.summary = message;
-            ActivityBus::instance().post(e);
-            ctx->deleteLater();
-        });
-        return QJsonObject{{"ok", true},
-                           {"status", "queued"},
-                           {"job", key},
-                           {"note", "Running in the background; the file is added to the timeline when ready."},
-                           {"targets", QJsonArray{}}};
+        QObject::connect(&api,
+                         &OneshotApi::generationFailed,
+                         ctx,
+                         [ctx, key](const QString &k, const QString &message) {
+                             if (k != key)
+                                 return;
+                             ActivityEvent e;
+                             e.phase = ActivityEvent::Failed;
+                             e.actor = QStringLiteral("Oneshot generation");
+                             e.tool = QStringLiteral("generate_media");
+                             e.summary = message;
+                             ActivityBus::instance().post(e);
+                             ctx->deleteLater();
+                         });
+        return QJsonObject{
+            {"ok", true},
+            {"status", "queued"},
+            {"job", key},
+            {"note", "Running in the background; the file is added to the timeline when ready."},
+            {"targets", QJsonArray{}}};
     };
     ToolGateway::instance().registerTool(gen);
 }
@@ -265,16 +306,21 @@ AgentDock::AgentDock(QWidget *parent)
         m_model = model;
         emit changed();
     });
-    connect(&api, &OneshotApi::generationProgress, this, [this](const QString &key, const QString &status, double progress) {
-        for (auto &v : m_activity) {
-            auto row = v.toMap();
-            if (row.value("job").toString() == key) {
-                row["detail"] = status == QLatin1String("running") ? QStringLiteral("%1%").arg(int(progress * 100)) : status;
-                v = row;
-            }
-        }
-        emit changed();
-    });
+    connect(&api,
+            &OneshotApi::generationProgress,
+            this,
+            [this](const QString &key, const QString &status, double progress) {
+                for (auto &v : m_activity) {
+                    auto row = v.toMap();
+                    if (row.value("job").toString() == key) {
+                        row["detail"] = status == QLatin1String("running")
+                                            ? QStringLiteral("%1%").arg(int(progress * 100))
+                                            : status;
+                        v = row;
+                    }
+                }
+                emit changed();
+            });
     connect(&api, &OneshotApi::generationReady, this, [this](const QString &key) {
         for (auto &v : m_activity) {
             auto row = v.toMap();
@@ -289,7 +335,8 @@ AgentDock::AgentDock(QWidget *parent)
     QTimer::singleShot(1000, &api, &OneshotApi::fetchCatalog);
 
     // ONESHOT_AUTORUN="prompt" sends one prompt shortly after startup (scripted demos/tests).
-    const QString autorun = Environment::devTools() ? qEnvironmentVariable("ONESHOT_AUTORUN") : QString();
+    const QString autorun = Environment::devTools() ? qEnvironmentVariable("ONESHOT_AUTORUN")
+                                                    : QString();
     if (!autorun.isEmpty())
         QTimer::singleShot(4000, this, [this, autorun]() { send(autorun); });
 }
@@ -315,7 +362,8 @@ QString AgentDock::model() const
 
 QString AgentDock::backend() const
 {
-    if (claudeCodeAvailable() && QSettings().value("oneshot/agentBackend").toString() == QLatin1String("claude-code"))
+    if (claudeCodeAvailable()
+        && QSettings().value("oneshot/agentBackend").toString() == QLatin1String("claude-code"))
         return QStringLiteral("claude-code");
     return QStringLiteral("cloud");
 }
@@ -368,8 +416,12 @@ QVariantList AgentDock::mentions() const
         return out;
     for (const QPoint &p : timeline->selection()) {
         auto info = timeline->model()->getClipInfo(p.y(), p.x());
-        QString name = info && info->resource ? QFileInfo(QString::fromUtf8(info->resource)).completeBaseName() : QString();
-        out.append(QStringLiteral("@%1 · %2").arg(timeline->model()->getTrackName(p.y()), name.isEmpty() ? tr("clip %1").arg(p.x()) : name));
+        QString name = info && info->resource
+                           ? QFileInfo(QString::fromUtf8(info->resource)).completeBaseName()
+                           : QString();
+        out.append(QStringLiteral("@%1 · %2")
+                       .arg(timeline->model()->getTrackName(p.y()),
+                            name.isEmpty() ? tr("clip %1").arg(p.x()) : name));
         if (out.size() >= 4)
             break;
     }
@@ -381,7 +433,8 @@ QString AgentDock::whereLabel(const QJsonArray &targets, const QString &actor) c
     for (const auto &v : targets) {
         const QJsonObject t = v.toObject();
         const QString kind = t.value("kind").toString();
-        if ((kind == QLatin1String("clip") || kind == QLatin1String("track")) && MAIN.timelineDock()) {
+        if ((kind == QLatin1String("clip") || kind == QLatin1String("track"))
+            && MAIN.timelineDock()) {
             const int track = t.value("track").toInt();
             if (track >= 0 && track < MAIN.timelineDock()->model()->trackList().size())
                 return MAIN.timelineDock()->model()->getTrackName(track);
@@ -427,7 +480,8 @@ void AgentDock::onActivity(const ActivityEvent &e)
                 row["where"] = whereLabel(e.targets, e.actor);
                 row["detail"] = status == QLatin1String("failed") ? e.summary : tr("done");
                 m_activity[i] = row;
-                if (e.phase == ActivityEvent::Applied && e.actor != QLatin1String("Oneshot generation"))
+                if (e.phase == ActivityEvent::Applied
+                    && e.actor != QLatin1String("Oneshot generation"))
                     ++m_changes;
                 emit changed();
                 return;
@@ -441,7 +495,10 @@ void AgentDock::onActivity(const ActivityEvent &e)
                                   {"status", status},
                                   {"where", whereLabel(e.targets, e.actor)},
                                   {"label", label},
-                                  {"detail", status == QLatin1String("failed") ? e.summary : status == QLatin1String("working") ? tr("working") : tr("done")}});
+                                  {"detail",
+                                   status == QLatin1String("failed")    ? e.summary
+                                   : status == QLatin1String("working") ? tr("working")
+                                                                        : tr("done")}});
     while (m_activity.size() > kMaxActivity)
         m_activity.removeFirst();
     emit changed();
@@ -450,7 +507,8 @@ void AgentDock::onActivity(const ActivityEvent &e)
 void AgentDock::addMessage(const QString &kind, const QString &text)
 {
     LOG_INFO() << "[agent]" << kind << text.left(400);
-    m_messages.append(QVariantMap{{"kind", kind}, {"text", kind == QLatin1String("user") ? userHtml(text) : text}});
+    m_messages.append(QVariantMap{{"kind", kind},
+                                  {"text", kind == QLatin1String("user") ? userHtml(text) : text}});
     emit changed();
 }
 
@@ -546,14 +604,17 @@ QString AgentDock::systemPrompt() const
     if (policy == Policy::Ask)
         mode = QStringLiteral("Mode: Ask. You can only read; answer questions about the project.");
     else if (policy == Policy::Review)
-        mode = QStringLiteral("Mode: Review. Your edits apply live and the user accepts or rejects the turn.");
+        mode = QStringLiteral(
+            "Mode: Review. Your edits apply live and the user accepts or rejects the turn.");
     else
-        mode = QStringLiteral("Mode: Oneshot. Your edits apply immediately; do the whole job without asking.");
+        mode = QStringLiteral(
+            "Mode: Oneshot. Your edits apply immediately; do the whole job without asking.");
     if (m_inline) {
-        mode = QStringLiteral("This is an inline edit (Cmd+K) limited to the user's selection: %1. "
-                              "Change only what is selected, with as few tool calls as needed, then answer in "
-                              "one short sentence. If the request needs changes outside the selection, don't "
-                              "make them: say in one sentence what else would need to change.")
+        mode = QStringLiteral(
+                   "This is an inline edit (Cmd+K) limited to the user's selection: %1. "
+                   "Change only what is selected, with as few tool calls as needed, then answer in "
+                   "one short sentence. If the request needs changes outside the selection, don't "
+                   "make them: say in one sentence what else would need to change.")
                    .arg(m_inlineScope);
     }
     QJsonObject map = projectMap();
@@ -573,11 +634,19 @@ void AgentDock::ensureProvider()
     m_providerToken = token;
     // The Oneshot API's chat endpoint is OpenAI-compatible; "oneshot/agent" is a role, and
     // the server picks the model and vendor.
-    m_provider = new Coproducer::OpenAiCompatibleProvider(token, QStringLiteral("oneshot/agent"),
-                                                          OneshotApi::instance().baseUrl(), this);
+    m_provider = new Coproducer::OpenAiCompatibleProvider(token,
+                                                          QStringLiteral("oneshot/agent"),
+                                                          OneshotApi::instance().baseUrl(),
+                                                          this);
     connect(m_provider, &Coproducer::ChatProvider::tokenReceived, this, &AgentDock::onTokenReceived);
-    connect(m_provider, &Coproducer::ChatProvider::responseReceived, this, &AgentDock::onResponseReceived);
-    connect(m_provider, &Coproducer::ChatProvider::toolCallsRequested, this, &AgentDock::onToolCallsRequested);
+    connect(m_provider,
+            &Coproducer::ChatProvider::responseReceived,
+            this,
+            &AgentDock::onResponseReceived);
+    connect(m_provider,
+            &Coproducer::ChatProvider::toolCallsRequested,
+            this,
+            &AgentDock::onToolCallsRequested);
     connect(m_provider, &Coproducer::ChatProvider::errorOccurred, this, &AgentDock::onErrorOccurred);
 }
 
@@ -597,10 +666,15 @@ bool AgentDock::runInline(const QString &input, const Scope &scope)
     m_stopped = false;
     m_rounds = 0;
     m_busy = true;
-    const Policy policy = ToolGateway::instance().mode() == Policy::Ask ? Policy::Ask : Policy::Review;
+    const Policy policy = ToolGateway::instance().mode() == Policy::Ask ? Policy::Ask
+                                                                        : Policy::Review;
     ToolGateway::instance().beginTurn(QStringLiteral("k_%1").arg(++m_turns),
-                                      backend() == QLatin1String("claude-code") ? tr("Claude Code ⌘K") : tr("⌘K"),
-                                      policy, tr("⌘K: %1").arg(text.left(50)), scope);
+                                      backend() == QLatin1String("claude-code")
+                                          ? tr("Claude Code ⌘K")
+                                          : tr("⌘K"),
+                                      policy,
+                                      tr("⌘K: %1").arg(text.left(50)),
+                                      scope);
     emit changed();
     if (backend() == QLatin1String("claude-code"))
         sendToClaudeCode(text);
@@ -619,7 +693,10 @@ void AgentDock::send(const QString &input)
         return;
     }
     if (m_title.isEmpty())
-        m_title = text.section('\n', 0, 0).remove(QRegularExpression("\\[\\[.*?\\]\\]")).simplified().left(40);
+        m_title = text.section('\n', 0, 0)
+                      .remove(QRegularExpression("\\[\\[.*?\\]\\]"))
+                      .simplified()
+                      .left(40);
     if (m_title.isEmpty())
         m_title = tr("New chat");
     addMessage("user", text);
@@ -632,8 +709,11 @@ void AgentDock::send(const QString &input)
     m_changes = 0;
     m_stopped = false;
     ToolGateway::instance().beginTurn(QStringLiteral("t_%1").arg(++m_turns),
-                                      backend() == QLatin1String("claude-code") ? tr("Claude Code") : tr("Oneshot agent"),
-                                      ToolGateway::instance().mode(), tr("Oneshot: %1").arg(m_title));
+                                      backend() == QLatin1String("claude-code")
+                                          ? tr("Claude Code")
+                                          : tr("Oneshot agent"),
+                                      ToolGateway::instance().mode(),
+                                      tr("Oneshot: %1").arg(m_title));
     m_rounds = 0;
     m_busy = true;
     emit changed();
@@ -653,17 +733,21 @@ void AgentDock::sendToClaudeCode(const QString &text)
                 emit inlineStreaming(m_streaming);
             emit changed();
         });
-        connect(m_claudeCode, &ClaudeCodeRunner::finished, this, [this](const QString &result, const QString &session) {
-            m_streaming.clear();
-            const QString reply = result.trimmed().isEmpty() ? tr("Done.") : result.trimmed();
-            if (m_inline) {
-                emit inlineFinished(reply, false);
-            } else {
-                m_claudeSession = session;
-                addMessage("assistant", reply);
-            }
-            finishTurn();
-        });
+        connect(m_claudeCode,
+                &ClaudeCodeRunner::finished,
+                this,
+                [this](const QString &result, const QString &session) {
+                    m_streaming.clear();
+                    const QString reply = result.trimmed().isEmpty() ? tr("Done.")
+                                                                     : result.trimmed();
+                    if (m_inline) {
+                        emit inlineFinished(reply, false);
+                    } else {
+                        m_claudeSession = session;
+                        addMessage("assistant", reply);
+                    }
+                    finishTurn();
+                });
         connect(m_claudeCode, &ClaudeCodeRunner::failed, this, [this](const QString &message) {
             m_streaming.clear();
             if (m_inline)
@@ -676,7 +760,9 @@ void AgentDock::sendToClaudeCode(const QString &text)
     // Claude Code keeps its own history (session), so only the new message is sent. Its
     // edits arrive over MCP and join this turn: one undo step, Review/Ask apply as usual.
     m_claudeCode->start(text,
-                        systemPrompt() + QStringLiteral("\nYour tools are the oneshot_* MCP tools; times are in seconds."),
+                        systemPrompt()
+                            + QStringLiteral(
+                                "\nYour tools are the oneshot_* MCP tools; times are in seconds."),
                         m_inline ? QString() : m_claudeSession);
 }
 
@@ -689,12 +775,27 @@ void AgentDock::sendToModel()
         if (!m_inlineProvider || m_inlineProviderToken != token) {
             delete m_inlineProvider;
             m_inlineProviderToken = token;
-            m_inlineProvider = new Coproducer::OpenAiCompatibleProvider(token, QStringLiteral("oneshot/inline"),
-                                                                        OneshotApi::instance().baseUrl(), this);
-            connect(m_inlineProvider, &Coproducer::ChatProvider::tokenReceived, this, &AgentDock::onTokenReceived);
-            connect(m_inlineProvider, &Coproducer::ChatProvider::responseReceived, this, &AgentDock::onResponseReceived);
-            connect(m_inlineProvider, &Coproducer::ChatProvider::toolCallsRequested, this, &AgentDock::onToolCallsRequested);
-            connect(m_inlineProvider, &Coproducer::ChatProvider::errorOccurred, this, &AgentDock::onErrorOccurred);
+            m_inlineProvider
+                = new Coproducer::OpenAiCompatibleProvider(token,
+                                                           QStringLiteral("oneshot/inline"),
+                                                           OneshotApi::instance().baseUrl(),
+                                                           this);
+            connect(m_inlineProvider,
+                    &Coproducer::ChatProvider::tokenReceived,
+                    this,
+                    &AgentDock::onTokenReceived);
+            connect(m_inlineProvider,
+                    &Coproducer::ChatProvider::responseReceived,
+                    this,
+                    &AgentDock::onResponseReceived);
+            connect(m_inlineProvider,
+                    &Coproducer::ChatProvider::toolCallsRequested,
+                    this,
+                    &AgentDock::onToolCallsRequested);
+            connect(m_inlineProvider,
+                    &Coproducer::ChatProvider::errorOccurred,
+                    this,
+                    &AgentDock::onErrorOccurred);
         }
         provider = m_inlineProvider;
     } else {
@@ -702,7 +803,8 @@ void AgentDock::sendToModel()
         provider = m_provider;
     }
     QList<Coproducer::ToolDefinition> tools;
-    for (const auto &d : ToolGateway::instance().definitions(ToolGateway::instance().policy() != Policy::Ask))
+    for (const auto &d :
+         ToolGateway::instance().definitions(ToolGateway::instance().policy() != Policy::Ask))
         tools.append({d.name, d.description, d.parameters});
     provider->setTools(tools, m_rounds < kMaxToolRounds);
     QList<Coproducer::ChatMessage> payload;
@@ -722,7 +824,8 @@ void AgentDock::onTokenReceived(const QString &token)
     emit changed();
 }
 
-void AgentDock::onToolCallsRequested(const QList<Coproducer::ToolCall> &calls, const QString &content)
+void AgentDock::onToolCallsRequested(const QList<Coproducer::ToolCall> &calls,
+                                     const QString &content)
 {
     if (m_stopped)
         return;
@@ -748,7 +851,10 @@ void AgentDock::runNextToolCall()
     const auto call = m_queuedCalls.takeFirst();
     const QJsonObject args = QJsonDocument::fromJson(call.arguments.toUtf8()).object();
     QString error;
-    const QJsonObject result = ToolGateway::instance().call(ToolGateway::instance().turnActor(), call.name, args, &error);
+    const QJsonObject result = ToolGateway::instance().call(ToolGateway::instance().turnActor(),
+                                                            call.name,
+                                                            args,
+                                                            &error);
     // Link a generation's activity row to its job, so the row shows progress.
     if (result.contains("job") && !m_activity.isEmpty()) {
         auto row = m_activity.last().toMap();
@@ -760,10 +866,12 @@ void AgentDock::runNextToolCall()
         emit changed();
     }
     Coproducer::ChatMessage reply{Coproducer::ChatMessage::Tool,
-                                  QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact))};
+                                  QString::fromUtf8(
+                                      QJsonDocument(result).toJson(QJsonDocument::Compact))};
     reply.toolCallId = call.id;
     history().append(reply);
-    const bool visible = ToolGateway::instance().isWriteTool(call.name) && ToolGateway::instance().mode() != Policy::Ask;
+    const bool visible = ToolGateway::instance().isWriteTool(call.name)
+                         && ToolGateway::instance().mode() != Policy::Ask;
     QTimer::singleShot(visible ? kStepDelayMs : 0, this, &AgentDock::runNextToolCall);
 }
 
