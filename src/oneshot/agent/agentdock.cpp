@@ -285,8 +285,30 @@ AgentDock::AgentDock(QWidget *parent)
         m_signInCode = code;
         emit changed();
     });
+    connect(&api, &OneshotApi::accountUpdated, this, [this](const QJsonObject &me) {
+        m_me = me.toVariantMap();
+        emit accountChanged();
+    });
+    connect(&api,
+            &OneshotApi::plansUpdated,
+            this,
+            [this](const QString &provider, const QJsonArray &plans) {
+                m_billingProvider = provider;
+                m_plans = plans.toVariantList();
+                emit accountChanged();
+            });
+    connect(&api, &OneshotApi::usageUpdated, this, [this](double, const QJsonObject &usage) {
+        m_usage = usage.toVariantMap();
+        emit accountChanged();
+    });
+    connect(&api, &OneshotApi::billingNotice, this, [this](const QString &message, bool isError) {
+        m_billingNote = message;
+        m_billingNoteIsError = isError;
+        emit accountChanged();
+    });
     connect(&api, &OneshotApi::signedIn, this, [this, &api](const QJsonObject &me) {
         m_signInCode.clear();
+        api.fetchMe();
         QSettings().setValue("oneshot/user", me.value("id").toString());
         QSettings().setValue("oneshot/plan", me.value("plan").toObject().value("name").toString());
         api.fetchCatalog();
@@ -333,6 +355,10 @@ AgentDock::AgentDock(QWidget *parent)
         emit changed();
     });
     QTimer::singleShot(1000, &api, &OneshotApi::fetchCatalog);
+
+    // ONESHOT_SHOW_ACCOUNT=1 opens the account popup at startup (UI checks with ONESHOT_SNAPSHOT).
+    if (Environment::devTools() && qEnvironmentVariableIntValue("ONESHOT_SHOW_ACCOUNT") == 1)
+        QTimer::singleShot(5000, this, &AgentDock::showAccount);
 
     // ONESHOT_AUTORUN="prompt" sends one prompt shortly after startup (scripted demos/tests).
     const QString autorun = Environment::devTools() ? qEnvironmentVariable("ONESHOT_AUTORUN")
@@ -525,6 +551,32 @@ void AgentDock::signOut()
     delete m_provider;
     m_provider = nullptr;
     emit changed();
+}
+
+void AgentDock::showAccount()
+{
+    auto &api = OneshotApi::instance();
+    api.fetchMe();
+    api.fetchPlans();
+    api.fetchUsage();
+    m_billingNote.clear();
+    emit accountChanged();
+    emit accountRequested();
+}
+
+void AgentDock::choosePlan(const QString &planId)
+{
+    OneshotApi::instance().choosePlan(planId);
+}
+
+void AgentDock::manageBilling()
+{
+    OneshotApi::instance().openBillingPortal();
+}
+
+void AgentDock::setOverage(bool enabled, double monthlyLimitUsd)
+{
+    OneshotApi::instance().setOverage(enabled, monthlyLimitUsd);
 }
 
 void AgentDock::setServer(const QString &url)

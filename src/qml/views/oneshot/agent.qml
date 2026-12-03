@@ -238,6 +238,13 @@ Rectangle {
                         }
 
                         MenuItem {
+                            visible: agent.signedIn
+                            height: visible ? implicitHeight : 0
+                            text: qsTr('Account and plan…')
+                            onTriggered: agent.showAccount()
+                        }
+
+                        MenuItem {
                             text: agent.signedIn ? qsTr('Sign out (%1)').arg(agent.account) : qsTr('Sign in')
                             onTriggered: agent.signedIn ? agent.signOut() : agent.signIn()
                         }
@@ -820,6 +827,326 @@ Rectangle {
                         agent.setServer(serverField.text);
                         serverPopup.close();
                     }
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------- account popup
+    // Plan, usage, plans to switch to, billing portal, pay-as-you-go. Payment itself happens in
+    // the browser on the provider's pages; this updates when the server hears about it.
+    Connections {
+        target: agent
+        function onAccountRequested() { accountPopup.open(); }
+    }
+
+    component Meter: ColumnLayout {
+        property string label
+        property real used: 0
+        property string note
+
+        Layout.fillWidth: true
+        spacing: 3
+
+        RowLayout {
+            Layout.fillWidth: true
+
+            Text {
+                Layout.fillWidth: true
+                text: parent.parent.label
+                color: root.t.text
+                font.family: root.t.font
+                font.pixelSize: 12
+            }
+
+            Mono {
+                text: Math.round(parent.parent.used * 100) + '%' + (parent.parent.note ? ' · ' + parent.parent.note : '')
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            height: 4
+            radius: 2
+            color: root.t.line
+
+            Rectangle {
+                width: parent.width * Math.min(1, parent.parent.used)
+                height: parent.height
+                radius: 2
+                color: parent.parent.used >= 0.9 ? root.t.accent : root.t.link
+            }
+        }
+    }
+
+    Popup {
+        id: accountPopup
+
+        readonly property var plan: (agent.me && agent.me.plan) || ({})
+        readonly property var usage: agent.usageInfo || ({})
+        readonly property var overage: (agent.me && agent.me.overage) || ({ enabled: false, monthlyLimitUsd: 0 })
+        readonly property bool planAllowsOverage: {
+            for (const p of agent.plans) if (p.id === plan.id) return p.includes.payAsYouGo;
+            return false;
+        }
+
+        function day(iso) {
+            return iso ? new Date(iso).toLocaleDateString(Qt.locale(), 'MMM d') : '';
+        }
+        function statusLine() {
+            if (plan.status === 'past_due') return qsTr('Your last payment failed. Update your card in Manage billing; the plan keeps working meanwhile.');
+            if (plan.cancelAtPeriodEnd) return qsTr('Ends %1. Resume it in Manage billing.').arg(day(plan.periodEnd));
+            if (plan.renewsAt) return qsTr('Renews %1').arg(day(plan.renewsAt));
+            if (plan.id === 'free') return qsTr('Free plan · resets monthly');
+            return '';
+        }
+        function windowUsed(id) {
+            for (const w of (usage.windows || [])) if (w.id === id) return w.used;
+            return 0;
+        }
+
+        anchors.centerIn: parent
+        width: Math.min(root.width - 24, 380)
+        height: Math.min(root.height - 24, implicitHeight)
+        modal: true
+        padding: 16
+        background: Rectangle {
+            radius: 10
+            color: root.t.raised
+            border.color: root.t.line2
+        }
+
+        contentItem: Flickable {
+            implicitHeight: body.implicitHeight
+            contentHeight: body.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+
+            ColumnLayout {
+                id: body
+
+                width: parent.width
+                spacing: 9
+
+                // Plan and status
+                RowLayout {
+                    Layout.fillWidth: true
+
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 2
+
+                        Text {
+                            text: accountPopup.plan.name || '—'
+                            color: root.t.text
+                            font.family: root.t.font
+                            font.pixelSize: 18
+                            font.weight: Font.DemiBold
+                        }
+
+                        Mono {
+                            Layout.fillWidth: true
+                            text: (agent.me && agent.me.email) || ''
+                            elide: Text.ElideRight
+                        }
+                    }
+
+                    Pill {
+                        visible: accountPopup.plan.manageable === true
+                        text: qsTr('Manage billing')
+                        fill: 'transparent'
+                        edge: root.t.line2
+                        onClicked: agent.manageBilling()
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: text !== ''
+                    text: accountPopup.statusLine()
+                    wrapMode: Text.Wrap
+                    color: accountPopup.plan.status === 'past_due' ? root.t.accentText : root.t.muted
+                    font.family: root.t.font
+                    font.pixelSize: 12
+                }
+
+                // Usage this period
+                SectionLabel {
+                    text: qsTr('Usage')
+                }
+
+                Meter {
+                    label: qsTr('Media this period')
+                    used: (accountPopup.usage.pool && (accountPopup.usage.pool.used + accountPopup.usage.pool.reserved)) || 0
+                    note: accountPopup.usage.pool ? qsTr('resets %1').arg(accountPopup.day(accountPopup.usage.pool.periodEnd)) : ''
+                }
+
+                Meter {
+                    label: qsTr('Agent, 5 hours')
+                    used: accountPopup.windowUsed('agent.5h')
+                }
+
+                Meter {
+                    label: qsTr('Agent, week')
+                    used: accountPopup.windowUsed('agent.week')
+                }
+
+                // Plans
+                SectionLabel {
+                    text: qsTr('Plans')
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: !agent.billingAvailable
+                    text: qsTr('Subscriptions are not available on this server yet.')
+                    wrapMode: Text.Wrap
+                    color: root.t.muted
+                    font.family: root.t.font
+                    font.pixelSize: 12
+                }
+
+                Repeater {
+                    model: agent.plans
+
+                    delegate: Rectangle {
+                        required property var modelData
+                        readonly property bool current: modelData.id === accountPopup.plan.id
+
+                        Layout.fillWidth: true
+                        implicitHeight: planRow.implicitHeight + 12
+                        radius: 8
+                        color: current ? root.t.chipBg : 'transparent'
+                        border.color: current ? root.t.accent : root.t.line
+
+                        RowLayout {
+                            id: planRow
+
+                            anchors.fill: parent
+                            anchors.margins: 6
+                            anchors.leftMargin: 10
+                            spacing: 8
+
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 1
+
+                                Text {
+                                    text: modelData.name + (modelData.priceUsdMonth > 0 ? '  ·  $' + modelData.priceUsdMonth + qsTr('/mo') : '')
+                                    color: root.t.text
+                                    font.family: root.t.font
+                                    font.pixelSize: 13
+                                    font.weight: Font.DemiBold
+                                }
+
+                                Mono {
+                                    Layout.fillWidth: true
+                                    wrapMode: Text.Wrap
+                                    text: {
+                                        const i = modelData.includes;
+                                        const parts = [i.approxVideoSeconds >= 120 ? qsTr('~%1 min video').arg(Math.round(i.approxVideoSeconds / 60))
+                                                                                   : qsTr('~%1 s video').arg(i.approxVideoSeconds)];
+                                        if (i.relaxedKinds.length) parts.push(qsTr('relaxed queue'));
+                                        if (i.payAsYouGo) parts.push(qsTr('pay-as-you-go'));
+                                        return parts.join(' · ');
+                                    }
+                                }
+                            }
+
+                            Mono {
+                                visible: current
+                                text: qsTr('Current')
+                                color: root.t.accentText
+                            }
+
+                            Pill {
+                                visible: !current && modelData.purchasable && agent.billingAvailable
+                                text: accountPopup.plan.manageable && accountPopup.plan.id !== 'free' ? qsTr('Switch') : qsTr('Upgrade')
+                                fill: root.t.accent
+                                ink: root.t.accentInk
+                                onClicked: agent.choosePlan(modelData.id)
+                            }
+                        }
+                    }
+                }
+
+                // Pay-as-you-go
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: accountPopup.planAllowsOverage
+                    spacing: 6
+
+                    SectionLabel {
+                        text: qsTr('Pay-as-you-go')
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+
+                        Switch {
+                            id: overageSwitch
+
+                            checked: accountPopup.overage.enabled
+                            enabled: !accountPopup.plan.cancelAtPeriodEnd
+                            onToggled: agent.setOverage(checked, Number(limitField.text) || 0)
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+                            text: qsTr('Keep going past the plan, billed at cost +30%, up to')
+                            wrapMode: Text.Wrap
+                            color: root.t.text
+                            font.family: root.t.font
+                            font.pixelSize: 12
+                        }
+
+                        TextField {
+                            id: limitField
+
+                            Layout.preferredWidth: 64
+                            text: String(accountPopup.overage.monthlyLimitUsd || 50)
+                            validator: IntValidator { bottom: 0; top: 2000 }
+                            color: root.t.text
+                            font.family: root.t.mono
+                            font.pixelSize: 12
+                            leftPadding: 8
+                            background: Rectangle {
+                                radius: 6
+                                color: root.t.bg
+                                border.color: root.t.line2
+                            }
+                            onEditingFinished: if (overageSwitch.checked) agent.setOverage(true, Number(text) || 0)
+                        }
+
+                        Mono {
+                            text: qsTr('$/period')
+                        }
+                    }
+
+                    Mono {
+                        visible: !!accountPopup.usage.overage
+                        text: accountPopup.usage.overage ? qsTr('Spent $%1 this period').arg(accountPopup.usage.overage.spentUsd.toFixed(2)) : ''
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    visible: agent.billingNote !== ''
+                    text: agent.billingNote
+                    wrapMode: Text.Wrap
+                    color: agent.billingNoteIsError ? root.t.bad : root.t.good
+                    font.family: root.t.font
+                    font.pixelSize: 12
+                }
+
+                Pill {
+                    Layout.alignment: Qt.AlignRight
+                    text: qsTr('Close')
+                    fill: 'transparent'
+                    edge: root.t.line2
+                    onClicked: accountPopup.close()
                 }
             }
         }

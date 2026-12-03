@@ -36,6 +36,8 @@ public:
 
 signals:
     void exportRequested();
+    // The plan chip was clicked: show the account popup.
+    void accountRequested();
 
 private:
     void syncMode();
@@ -45,6 +47,7 @@ private:
     QPushButton *m_modes[3];
     QProgressBar *m_meter;
     QLabel *m_meterValue;
+    QPushButton *m_plan;
 };
 
 } // namespace Oneshot

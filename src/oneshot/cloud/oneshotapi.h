@@ -77,6 +77,15 @@ public:
     // GET /v1/catalog → agentModelChanged(default model of the oneshot/agent role).
     void fetchCatalog();
 
+    // Account and subscription (oneshot-cloud docs/billing.md). Payment happens in the browser
+    // on the provider's pages; the app only opens URLs and watches GET /me for the result.
+    void fetchMe();                                        // → accountUpdated
+    void fetchPlans();                                     // → plansUpdated
+    void choosePlan(const QString &planId);                // checkout in the browser, or switch now
+    void openBillingPortal();                              // card, invoices, cancel
+    void setOverage(bool enabled, double monthlyLimitUsd); // pay-as-you-go → accountUpdated
+    QJsonObject me() const { return m_me; }
+
 signals:
     void signInCodeReady(const QString &userCode, const QString &verificationUrl);
     void signedIn(const QJsonObject &me);
@@ -90,6 +99,10 @@ signals:
     void generationFailed(const QString &key, const QString &message);
     void usageUpdated(double agentWindowUsed, const QJsonObject &usage);
     void agentModelChanged(const QString &modelId);
+    void accountUpdated(const QJsonObject &me);
+    void plansUpdated(const QString &provider, const QJsonArray &plans);
+    // Something to tell the user about billing: "Finish checkout in your browser", errors, ...
+    void billingNotice(const QString &message, bool isError);
 
 private:
     explicit OneshotApi(QObject *parent = nullptr);
@@ -106,6 +119,11 @@ private:
     QTimer *m_signInTimer;
     QString m_deviceCode;
     int m_localKeys = 0;
+    QJsonObject m_me;
+    // After checkout opens: poll /me until the plan changes (or give up after 15 minutes).
+    QTimer *m_planWatch;
+    QString m_planBefore;
+    int m_planWatchTicks = 0;
 };
 
 } // namespace Oneshot

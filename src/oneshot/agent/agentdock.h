@@ -55,6 +55,13 @@ class AgentDock : public QDockWidget
     Q_PROPERTY(QString signInCode READ signInCode NOTIFY changed)
     Q_PROPERTY(QString server READ server NOTIFY changed)
     Q_PROPERTY(bool devTools READ devTools CONSTANT)
+    // Account popup: GET /me, the plans, GET /me/usage, and the last billing notice.
+    Q_PROPERTY(QVariantMap me READ me NOTIFY accountChanged)
+    Q_PROPERTY(QVariantList plans READ plans NOTIFY accountChanged)
+    Q_PROPERTY(QVariantMap usageInfo READ usageInfo NOTIFY accountChanged)
+    Q_PROPERTY(bool billingAvailable READ billingAvailable NOTIFY accountChanged)
+    Q_PROPERTY(QString billingNote READ billingNote NOTIFY accountChanged)
+    Q_PROPERTY(bool billingNoteIsError READ billingNoteIsError NOTIFY accountChanged)
     Q_PROPERTY(bool pending READ pending NOTIFY changed)
     Q_PROPERTY(int changes READ changes NOTIFY changed)
     Q_PROPERTY(int mode READ mode NOTIFY changed)
@@ -98,6 +105,17 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void signIn();
     Q_INVOKABLE void signOut();
+    // Opens the account popup (top bar plan chip, menu, quota errors) and refreshes it.
+    Q_INVOKABLE void showAccount();
+    Q_INVOKABLE void choosePlan(const QString &planId);
+    Q_INVOKABLE void manageBilling();
+    Q_INVOKABLE void setOverage(bool enabled, double monthlyLimitUsd);
+    QVariantMap me() const { return m_me; }
+    QVariantList plans() const { return m_plans; }
+    QVariantMap usageInfo() const { return m_usage; }
+    bool billingAvailable() const { return !m_billingProvider.isEmpty(); }
+    QString billingNote() const { return m_billingNote; }
+    bool billingNoteIsError() const { return m_billingNoteIsError; }
     Q_INVOKABLE void setServer(const QString &url);
     Q_INVOKABLE void newChat();
     Q_INVOKABLE void accept();
@@ -112,6 +130,8 @@ public:
 
 signals:
     void changed();
+    void accountChanged();
+    void accountRequested();
     void inlineStreaming(const QString &text);
     void inlineFinished(const QString &reply, bool isError);
 
@@ -150,6 +170,12 @@ private:
     QString m_title;
     QString m_model;
     QString m_signInCode;
+    QVariantMap m_me;
+    QVariantList m_plans;
+    QVariantMap m_usage;
+    QString m_billingProvider;
+    QString m_billingNote;
+    bool m_billingNoteIsError = false;
     int m_turns = 0;
     int m_rounds = 0;
     int m_changes = 0;

@@ -64,6 +64,14 @@ OneshotApi::OneshotApi(QObject *parent)
 {
     m_signInTimer->setSingleShot(true);
     connect(m_signInTimer, &QTimer::timeout, this, &OneshotApi::pollSignIn);
+    m_planWatch = new QTimer(this);
+    m_planWatch->setInterval(4000);
+    connect(m_planWatch, &QTimer::timeout, this, [this]() {
+        if (++m_planWatchTicks > 15 * 60 / 4)
+            m_planWatch->stop();
+        else
+            fetchMe();
+    });
 }
 
 QString OneshotApi::baseUrl() const
@@ -292,6 +300,109 @@ void OneshotApi::fetchUsage()
                 used = w.toObject().value("used").toDouble();
         }
         emit usageUpdated(used, u);
+    });
+}
+
+// ------------------------------------------------------------------ account and billing
+
+namespace {
+// What identifies "the plan changed": id, status, period and scheduled cancel.
+QString planSignature(const QJsonObject &me)
+{
+    const QJsonObject p = me.value("plan").toObject();
+    return QStringLiteral("%1|%2|%3|%4")
+        .arg(p.value("id").toString(), p.value("status").toString(), p.value("periodEnd").toString())
+        .arg(p.value("cancelAtPeriodEnd").toBool());
+}
+} // namespace
+
+void OneshotApi::fetchMe()
+{
+    if (!isSignedIn())
+        return;
+    auto *reply = send("GET", "/me");
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError)
+            return;
+        m_me = QJsonDocument::fromJson(reply->readAll()).object();
+        if (m_planWatch->isActive() && planSignature(m_me) != m_planBefore) {
+            m_planWatch->stop();
+            const QJsonObject plan = m_me.value("plan").toObject();
+            emit billingNotice(tr("You're on %1 now.").arg(plan.value("name").toString()), false);
+            fetchUsage();
+        }
+        emit accountUpdated(m_me);
+    });
+}
+
+void OneshotApi::fetchPlans()
+{
+    auto *reply = send("GET", "/billing/plans");
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        if (reply->error() != QNetworkReply::NoError)
+            return;
+        const QJsonObject o = QJsonDocument::fromJson(reply->readAll()).object();
+        emit plansUpdated(o.value("provider").toString(), o.value("data").toArray());
+    });
+}
+
+void OneshotApi::choosePlan(const QString &planId)
+{
+    auto *reply = send("POST", "/billing/checkout", QJsonObject{{"plan", planId}});
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        const QByteArray body = reply->readAll();
+        if (reply->error() != QNetworkReply::NoError) {
+            emit billingNotice(errorMessage(reply, body), true);
+            return;
+        }
+        const QJsonObject o = QJsonDocument::fromJson(body).object();
+        m_planBefore = planSignature(m_me);
+        m_planWatchTicks = 0;
+        if (o.value("changed").toBool()) {
+            emit billingNotice(tr("Switching plans…"), false);
+        } else {
+            QDesktopServices::openUrl(QUrl(o.value("url").toString()));
+            emit billingNotice(tr("Finish checkout in your browser. This updates by itself."),
+                               false);
+        }
+        m_planWatch->start();
+    });
+}
+
+void OneshotApi::openBillingPortal()
+{
+    auto *reply = send("POST", "/billing/portal");
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        const QByteArray body = reply->readAll();
+        if (reply->error() != QNetworkReply::NoError) {
+            emit billingNotice(errorMessage(reply, body), true);
+            return;
+        }
+        QDesktopServices::openUrl(
+            QUrl(QJsonDocument::fromJson(body).object().value("url").toString()));
+        // Changes made there (cancel, card) arrive by webhook; check back for a while.
+        m_planBefore = planSignature(m_me);
+        m_planWatchTicks = 0;
+        m_planWatch->start();
+    });
+}
+
+void OneshotApi::setOverage(bool enabled, double monthlyLimitUsd)
+{
+    auto *reply = send("PUT",
+                       "/me/overage",
+                       QJsonObject{{"enabled", enabled}, {"monthlyLimitUsd", monthlyLimitUsd}});
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        reply->deleteLater();
+        const QByteArray body = reply->readAll();
+        if (reply->error() != QNetworkReply::NoError)
+            emit billingNotice(errorMessage(reply, body), true);
+        fetchMe();
+        fetchUsage();
     });
 }
 

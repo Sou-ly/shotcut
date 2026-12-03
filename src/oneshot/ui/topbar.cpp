@@ -23,12 +23,15 @@
 #include "oneshot/gateway/toolgateway.h"
 
 #include <QButtonGroup>
+#include <QDateTime>
 #include <QFileInfo>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QJsonObject>
 #include <QLabel>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QStyle>
 #include <QTimer>
 
 namespace Oneshot {
@@ -84,6 +87,14 @@ TopBar::TopBar(QWidget *parent)
     connect(&ToolGateway::instance(), &ToolGateway::modeChanged, this, &TopBar::syncMode);
     row->addWidget(modes);
 
+    // The plan, as a chip: click for the account popup. Amber when the plan needs attention.
+    m_plan = new QPushButton(this);
+    m_plan->setObjectName("Plan");
+    m_plan->setCursor(Qt::PointingHandCursor);
+    m_plan->setVisible(false);
+    connect(m_plan, &QPushButton::clicked, this, &TopBar::accountRequested);
+    row->addWidget(m_plan);
+
     auto *meterLabel = new QLabel(tr("5h limit"), this);
     meterLabel->setObjectName("Meter");
     m_meter = new QProgressBar(this);
@@ -109,11 +120,35 @@ TopBar::TopBar(QWidget *parent)
         m_meterValue->setText(QStringLiteral("%1%").arg(int(used * 100 + 0.5)));
     });
     connect(&api, &OneshotApi::signedIn, &api, &OneshotApi::fetchUsage);
+    connect(&api, &OneshotApi::accountUpdated, this, [this](const QJsonObject &me) {
+        const QJsonObject plan = me.value("plan").toObject();
+        const QString status = plan.value("status").toString();
+        const bool attention = status == QLatin1String("past_due");
+        const QString end = QDateTime::fromString(plan.value("periodEnd").toString(), Qt::ISODate)
+                                .toLocalTime()
+                                .toString("MMM d");
+        QString text = plan.value("name").toString();
+        if (attention)
+            text += tr(" · payment failed");
+        else if (plan.value("cancelAtPeriodEnd").toBool() && !end.isEmpty())
+            text += tr(" · ends %1").arg(end);
+        m_plan->setText(text);
+        m_plan->setProperty("attention", attention);
+        m_plan->style()->unpolish(m_plan);
+        m_plan->style()->polish(m_plan);
+        m_plan->setToolTip(attention ? tr("Your last payment failed. Click to update your card.")
+                                     : tr("Your plan and usage"));
+        m_plan->setVisible(true);
+    });
+    connect(&api, &OneshotApi::signedOut, m_plan, &QWidget::hide);
+
     auto *refresh = new QTimer(this);
     refresh->setInterval(60000);
     connect(refresh, &QTimer::timeout, &api, &OneshotApi::fetchUsage);
+    connect(refresh, &QTimer::timeout, &api, &OneshotApi::fetchMe);
     refresh->start();
     QTimer::singleShot(1500, &api, &OneshotApi::fetchUsage);
+    QTimer::singleShot(1500, &api, &OneshotApi::fetchMe);
 
     // Poll the project file name; MainWindow has no signal for it.
     auto *fileTimer = new QTimer(this);

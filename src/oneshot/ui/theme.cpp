@@ -96,6 +96,10 @@ void applyTheme()
         #OneshotTopBar QLabel#Env { color: %10; background: %9; border-radius: 4px; padding: 1px 6px;
             font-family: "%8"; font-size: 10px; font-weight: 700; }
         #OneshotTopBar QLabel#Meter { color: %6; font-size: 12px; }
+        #OneshotTopBar QPushButton#Plan { background: transparent; color: %4; border: 1px solid %5; border-radius: 6px;
+            padding: 3px 9px; font-size: 12px; font-weight: 600; }
+        #OneshotTopBar QPushButton#Plan:hover { background: %3; }
+        #OneshotTopBar QPushButton#Plan[attention="true"] { color: %10; background: %9; border-color: %9; }
         #OneshotTopBar QFrame#Modes { background: %1; border: 1px solid %5; border-radius: 8px; }
         #OneshotTopBar QFrame#Modes QPushButton { background: transparent; color: %6; border: 0;
             border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 500; }

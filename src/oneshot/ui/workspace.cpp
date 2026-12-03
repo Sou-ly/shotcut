@@ -17,6 +17,8 @@
 
 #include "workspace.h"
 
+#include "oneshot/agent/agentdock.h"
+
 #include "docks/timelinedock.h"
 #include "models/multitrackmodel.h"
 #include "oneshot/gateway/activitybus.h"
@@ -54,6 +56,13 @@ QToolBar *topBarToolBar(QMainWindow *window)
     bar->setContentsMargins(0, 0, 0, 0);
     bar->setStyleSheet("QToolBar { border: 0; padding: 0; spacing: 0; }");
     auto *top = new TopBar(bar);
+    QObject::connect(top, &TopBar::accountRequested, window, [window]() {
+        if (auto *agent = window->findChild<AgentDock *>()) {
+            agent->show();
+            agent->raise();
+            agent->showAccount();
+        }
+    });
     QObject::connect(top, &TopBar::exportRequested, window, [window]() {
         if (auto *encode = window->findChild<QDockWidget *>("EncodeDock")) {
             encode->setFloating(true);

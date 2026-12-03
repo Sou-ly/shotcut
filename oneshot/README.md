@@ -44,6 +44,12 @@ The **storyboard strip** above the timeline (shown while there are shots) has on
 
 The storyboard is saved in `<project>/.oneshot/storyboard.json`. Each shot's clip carries an `oneshot:shot` property, so it is found again after undo or reload, and the timeline layout of a storyboard change is one undo step. Storyboard data itself (prompts, takes) is not on the undo stack. Code: `src/oneshot/storyboard/`.
 
+## Account and plan
+
+The plan chip in the top bar (amber when a payment failed) and **… → Account and plan…** open the account popup: plan and renewal or end date, usage this period (media pool, agent windows), the plans with **Upgrade** / **Switch**, **Manage billing**, and pay-as-you-go with its limit.
+
+Payment never happens in the app. **Upgrade** opens the payment provider's checkout in the browser; **Switch** (already subscribed) changes plan at once, prorated; **Manage billing** opens the provider's portal (card, invoices, cancel). The server learns about every change by webhook, and the app polls `GET /v1/me` for a few minutes after each of these, so the chip and popup update on their own. Locally and on staging the provider is a fake one with its own checkout and portal pages (Pay, Card declined, Cancel, Renew now, Next payment fails). Server side: oneshot-cloud `docs/billing.md`.
+
 ## Spend approval
 
 Every tool that generates media asks the spend gate (`src/oneshot/gateway/spendgate`) first, whoever is driving: the agent panel, ⌘K, Claude Code or an MCP client. The gate gets a quote from `POST /v1/generations/estimate` and then:
@@ -168,6 +174,7 @@ Conventional Commits on the `oneshot` branch (`feat: …`, `fix: …`). release-
 | `ONESHOT_TOKEN` | Skip sign-in, e.g. `dev:me:studio` against the local server. |
 | `ONESHOT_AUTORUN` | Send this prompt once at startup. With `ONESHOT_TOKEN` it gives scripted end-to-end runs; the log shows `[agent]` and `[activity]` lines. |
 | `ONESHOT_SNAPSHOT` | Save the window as a PNG after `ONESHOT_SNAPSHOT_DELAY` ms (default 9000), plus `<name>-inline.png` when the ⌘K box is open. For checking the UI without screen-recording permission. |
+| `ONESHOT_SHOW_ACCOUNT` | `1` opens the account popup at startup (for snapshots). |
 | `ONESHOT_INLINE_AUTORUN` | Run one ⌘K edit after `ONESHOT_INLINE_DELAY` ms (default 9000), on the clip in `ONESHOT_INLINE_SELECT=track:clip` or the shot in `ONESHOT_INLINE_SELECT=shot:s2`. |
 
 The log is `~/Library/Application Support/Meltytech/Shotcut/shotcut-log.txt` (or stdout).
