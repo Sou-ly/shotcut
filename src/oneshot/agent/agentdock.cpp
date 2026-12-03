@@ -324,10 +324,14 @@ AgentDock::AgentDock(QWidget *parent)
         addMessage("error", m);
         emit changed();
     });
-    connect(&api, &OneshotApi::agentModelChanged, this, [this](const QString &model) {
-        m_model = model;
-        emit changed();
-    });
+    connect(&api,
+            &OneshotApi::agentModelChanged,
+            this,
+            [this](const QString &, const QString &name, const QString &attribution) {
+                m_model = name;
+                m_attribution = attribution;
+                emit changed();
+            });
     connect(&api,
             &OneshotApi::generationProgress,
             this,

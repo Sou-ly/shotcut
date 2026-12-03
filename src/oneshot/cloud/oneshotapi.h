@@ -98,7 +98,10 @@ signals:
                          const QJsonObject &generation);
     void generationFailed(const QString &key, const QString &message);
     void usageUpdated(double agentWindowUsed, const QJsonObject &usage);
-    void agentModelChanged(const QString &modelId);
+    // The agent's model: id, display name, and the attribution its licence asks us to show.
+    void agentModelChanged(const QString &modelId,
+                           const QString &displayName,
+                           const QString &attribution);
     void accountUpdated(const QJsonObject &me);
     void plansUpdated(const QString &provider, const QJsonArray &plans);
     // Something to tell the user about billing: "Finish checkout in your browser", errors, ...

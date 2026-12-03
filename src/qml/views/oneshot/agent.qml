@@ -727,6 +727,13 @@ Rectangle {
                             text: agent.busy ? qsTr('working…') : agent.changes > 0 ? qsTr('%1 changes · 1 undo step').arg(agent.changes) : qsTr('↵ send · ⇧↵ new line')
                         }
 
+                        // Required by the model's licence (e.g. "Built with Muse Spark Open").
+                        Mono {
+                            visible: agent.modelAttribution !== ''
+                            text: agent.modelAttribution
+                            color: root.t.faint
+                        }
+
                         // Send / stop: small and quiet, like Cursor's.
                         Rectangle {
                             id: sendButton

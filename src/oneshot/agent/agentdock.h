@@ -49,6 +49,8 @@ class AgentDock : public QDockWidget
     Q_PROPERTY(QString title READ title NOTIFY changed)
     Q_PROPERTY(int turn READ turn NOTIFY changed)
     Q_PROPERTY(QString model READ model NOTIFY changed)
+    // Licence attribution for the agent's model ("Built with Muse Spark Open"), shown under the composer.
+    Q_PROPERTY(QString modelAttribution READ modelAttribution NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY changed)
     Q_PROPERTY(QString account READ account NOTIFY changed)
@@ -87,6 +89,10 @@ public:
     QString title() const { return m_title; }
     int turn() const { return m_turns; }
     QString model() const;
+    QString modelAttribution() const
+    {
+        return backend() == QLatin1String("claude-code") ? QString() : m_attribution;
+    }
     bool busy() const { return m_busy; }
     bool signedIn() const;
     QString account() const;
@@ -169,6 +175,7 @@ private:
     QString m_streaming;
     QString m_title;
     QString m_model;
+    QString m_attribution;
     QString m_signInCode;
     QVariantMap m_me;
     QVariantList m_plans;

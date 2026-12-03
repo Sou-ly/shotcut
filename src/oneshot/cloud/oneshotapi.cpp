@@ -417,8 +417,17 @@ void OneshotApi::fetchCatalog()
             return;
         const QJsonObject c = QJsonDocument::fromJson(reply->readAll()).object();
         for (const auto &r : c.value("roles").toArray()) {
-            if (r.toObject().value("id").toString() == QLatin1String("oneshot/agent"))
-                emit agentModelChanged(r.toObject().value("defaultModel").toString());
+            if (r.toObject().value("id").toString() != QLatin1String("oneshot/agent"))
+                continue;
+            const QString id = r.toObject().value("defaultModel").toString();
+            QString name = id, attribution;
+            for (const auto &m : c.value("models").toArray()) {
+                if (m.toObject().value("id").toString() == id) {
+                    name = m.toObject().value("displayName").toString(id);
+                    attribution = m.toObject().value("attribution").toString();
+                }
+            }
+            emit agentModelChanged(id, name, attribution);
         }
     });
 }
