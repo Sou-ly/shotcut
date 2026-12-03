@@ -293,7 +293,7 @@ void ToolGateway::beginTurn(const QString &turnId,
     m_turnId = turnId;
     m_turnActor = actor;
     m_policy = policy;
-    m_turnTitle = title.isEmpty() ? tr("Oneshot agent turn") : title;
+    m_turnTitle = title.isEmpty() ? tr("Oneshot turn") : title;
     m_scope = scope;
     m_macroOpen = false;
     m_turnWrites = 0;

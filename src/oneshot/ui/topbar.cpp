@@ -103,7 +103,7 @@ TopBar::TopBar(QWidget *parent)
     m_meter->setFixedSize(90, 6);
     m_meterValue = new QLabel(QStringLiteral("—"), this);
     m_meterValue->setObjectName("Meter");
-    m_meter->setToolTip(tr("Agent use in the current 5-hour window of your plan."));
+    m_meter->setToolTip(tr("Oneshot's use in the current 5-hour window of your plan."));
     row->addWidget(meterLabel);
     row->addWidget(m_meter);
     row->addWidget(m_meterValue);

@@ -34,7 +34,7 @@ struct ActivityEvent
 
     quint64 seq = 0;
     QString turn;  // agent turn id, e.g. "t_3"; empty for one-off calls
-    QString actor; // "Oneshot agent", "Claude Code · mcp", ...
+    QString actor; // "Oneshot" (the agent), "Claude Code · mcp", ...
     Phase phase = Intent;
     QString tool;       // tool name
     QJsonArray targets; // [{kind: "clip", track: 0, clip: 2}, {kind: "time", seconds: 4.5}]

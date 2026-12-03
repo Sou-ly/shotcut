@@ -767,7 +767,7 @@ void AgentDock::send(const QString &input)
     ToolGateway::instance().beginTurn(QStringLiteral("t_%1").arg(++m_turns),
                                       backend() == QLatin1String("claude-code")
                                           ? tr("Claude Code")
-                                          : tr("Oneshot agent"),
+                                          : tr("Oneshot"),
                                       ToolGateway::instance().mode(),
                                       tr("Oneshot: %1").arg(m_title));
     m_rounds = 0;

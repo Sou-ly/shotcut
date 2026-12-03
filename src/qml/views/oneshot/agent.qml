@@ -990,12 +990,12 @@ Rectangle {
                 }
 
                 Meter {
-                    label: qsTr('Agent, 5 hours')
+                    label: qsTr('Oneshot, 5 hours')
                     used: accountPopup.windowUsed('agent.5h')
                 }
 
                 Meter {
-                    label: qsTr('Agent, week')
+                    label: qsTr('Oneshot, week')
                     used: accountPopup.windowUsed('agent.week')
                 }
 
